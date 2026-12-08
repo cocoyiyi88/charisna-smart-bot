@@ -1,3 +1,4 @@
+import { version } from '../package.json';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
@@ -102,7 +103,7 @@ function App() {
     <aside className={menu?'sidebar open':'sidebar'} id="navigation">
       <div className="brand"><span className="mark">CS</span><div><strong>Charisna</strong><span>Smart Bot</span></div></div>
       <nav aria-label="Navigasi utama">{pages.map(label=><button key={label} aria-current={page===label?'page':undefined} onClick={()=>navigate(label)}>{label}</button>)}</nav>
-      <div className="sidebar-foot">Server lokal <span>v1.0.0</span></div>
+      <div className="sidebar-foot">Server lokal <span>v{version}</span></div>
     </aside>
     <div className="workspace">
       <header><div className="header-start"><button className="mobile-menu" aria-controls="navigation" aria-expanded={menu} onClick={()=>setMenu(!menu)}>Menu</button><span>Charisna Smart Bot</span></div><div className="header-actions"><button aria-pressed={dark} onClick={()=>setDark(!dark)}>{dark?'Mode terang':'Mode gelap'}</button><button disabled={busy} onClick={()=>void perform(async()=>{await request('logout',{});setData(undefined);await check();})}>Keluar</button></div></header>
