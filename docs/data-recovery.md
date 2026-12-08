@@ -11,3 +11,9 @@ Sebelum memperbarui, keluar dari dashboard lama dan hentikan watchdog serta work
 ## Upgrade ke skema 2
 
 Skema 2 menambah tabel template dan penanda pengingat dinamis. Pengingat lama tetap literal. Untuk rollback ke versi yang tidak mendukung skema 2, hentikan semua worker, pertahankan backup kondisi terbaru, lalu uji snapshot sebelum upgrade pada direktori terpisah terlebih dahulu. Pengembalian snapshot akan mengembalikan keadaan data ke waktu pembuatan snapshot.
+
+## Restore melalui dashboard pada beta.2
+
+Dari laptop server buka Sistem, periksa integritas snapshot lalu pilih Pulihkan. Ketik PULIHKAN dan masukkan ulang kata sandi Owner. Aplikasi membuat backup pengaman, lalu memulihkan grup, jadwal, antrean, template dan Homestay dalam transaksi SQLite. Kredensial Owner/staf, catatan audit, katalog backup, serta file sesi WhatsApp tetap pada profil aktif. Snapshot skema 2 (beta.1) dan skema 3 didukung. Snapshot skema 2 tidak memuat dokumentasi foto. Pemulihan skema 2 mengganti isi foto operasional sesuai snapshot, sementara backup pengaman mempertahankan foto sebelumnya.
+
+Pengingat dinonaktifkan, Homestay dijeda, dan antrean yang belum dipastikan berubah ke status Perlu diperiksa. Tinjau jadwal dan antrean sebelum mengaktifkan kembali. Untuk rollback executable ke beta.1, gunakan snapshot skema 2 dari sebelum upgrade di direktori terisolasi terlebih dahulu. Snapshot setelah upgrade memakai skema 3 dan akan ditolak beta.1. Simpan backup kondisi terbaru sebelum rollback karena pengembalian snapshot tidak membawa perubahan setelah waktu backup.

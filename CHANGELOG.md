@@ -16,3 +16,9 @@
 - Kalender pengingat aktif dengan filter grup dan rentang 1, 7 atau 30 hari.
 - Pengukuran CPU dan RAM proses worker.
 - Skema SQLite 2 aditif dengan snapshot sebelum migrasi.
+
+## Beta.2 dalam pengembangan
+- Restore dashboard khusus Owner, snapshot pengaman, dan penjedaan pengiriman hasil pemulihan.
+- Dokumentasi foto Homestay dan akun Operator/Viewer yang dibatasi per grup.
+- Kontrol startup saat login Windows dari tray pada installer produksi.
+- Skema SQLite 3 aditif. Lokasi database dan sesi produksi dipertahankan.

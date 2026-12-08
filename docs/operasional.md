@@ -37,3 +37,9 @@ Atur variabel untuk proses worker lalu mulai kembali. Gunakan sertifikat yang di
 Snapshot harian dan manual tersimpan di folder backups. Status backup berasal dari database dan tetap tersedia setelah restart. File sesi provider berada di luar snapshot. Laporan tugas dapat diunduh dari halaman Sistem sebagai CSV atau JSON. Pemulihan masih mengikuti prosedur cadangan offline pada panduan utama.
 
 Sebelum memasang pembaruan, buat snapshot, tutup dashboard dan hentikan watchdog/worker lama melalui Task Scheduler atau proses yang menjalankannya. Pertahankan folder data dan konfigurasi lingkungan. Paket mempertahankan app ID; pengujian migrasi melalui pemasangan di atas versi lama masih tertunda.
+
+## Foto tugas dan startup pada beta.2
+
+Foto diunggah dari detail tugas Homestay. Owner dan Operator grup dapat menambahkan JPEG/PNG sampai 2 MiB per foto, maksimal lima foto per tugas. Viewer hanya membaca tugas dan foto grup yang ditetapkan. Foto adalah dokumentasi, bukan penilaian kualitas pekerjaan. Foto tersimpan sebagai BLOB di SQLite dan ikut dalam backup skema 3.
+
+Pada installer Windows, buka menu tray lalu pilih Jalankan saat masuk Windows. Pengaturan berlaku setelah pengguna Windows login. Opsi tersedia untuk instalasi produksi dan memulai worker dengan dashboard tersembunyi. Untuk menghindari pengelola startup ganda, gunakan menu tray atau Task Scheduler manual sesuai kebutuhan. Pengujian reboot nyata masih memerlukan jadwal dan konfirmasi Owner.

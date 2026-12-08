@@ -1,11 +1,17 @@
 # Status Charisna Smart Bot
 
-Build pemulihan akun mempertahankan identitas paket yang sama. Mode production memakai folder data lama dan provider dijeda sampai Owner menyetujui. Mode mock dipilih eksplisit. Migrasi SQLite membuat snapshot dan menguji integritasnya sebelum skema diperbarui.
+Pre-release yang telah diterbitkan adalah [v1.0.0-beta.1](https://github.com/cocoyiyi88/charisna-smart-bot/releases/tag/v1.0.0-beta.1). Develop meneruskan pekerjaan beta.2.
 
-Repo target adalah private milik akun cocoyiyi88. Status push, branch remote, kuota Actions dan nomor beta bergantung pada autentikasi serta riwayat remote.
+## Perubahan beta.2
 
-Masih perlu uji upgrade melalui NSIS, reboot Windows, uji perangkat fisik, soak 24 jam dan verifikasi WhatsApp nyata setelah izin. Foto, RBAC dashboard, template dinamis, kalender dan restore lewat UI belum tersedia. Build ini belum memenuhi gate produksi.
+- Restore operasional dari backup yang tercatat, khusus Owner di laptop server. Restore membuat snapshot pengaman, mempertahankan identitas pengguna dan file sesi, dan menjeda pengiriman hasil pemulihan.
+- Upload serta preview dokumentasi foto JPEG/PNG untuk tugas Homestay. File terikat grup dan tanggal tugas, maksimal lima foto tiap tugas dan 2 MiB tiap foto.
+- Akun Viewer dan Operator per grup aktif. Viewer membaca tugas dan foto. Operator juga boleh mengunggah foto. Owner membuat atau menonaktifkan akun dan mengelola seluruh sistem.
+- Pilihan jalankan saat masuk Windows pada tray installer produksi. Pengaturan berjalan pada sesi pengguna setelah login Windows.
+- Template dengan empat variabel WIB, kalender pengingat, tray dasar, metrik CPU/RSS, serta listener HTTPS privat tetap tersedia.
 
-## Pratinjau operasional lokal
+## Gate yang masih terbuka
 
-Template, kalender pengingat, CPU worker dan RSS tersedia untuk pengujian. Fitur foto, RBAC dashboard, restore dari UI, kontrol startup, update otomatis, dan pengujian perangkat fisik masih terbuka. Audit tooling dibahas pada [audit build](docs/build-security.md).
+- Uji instalasi di atas instalasi produksi dan login Owner asli, startup/reboot Windows, akses LAN/Tailscale melalui perangkat fisik dan stabilitas 24 jam.
+- Integrasi penerimaan foto WhatsApp, varian hak akses Administrator, dan UI update otomatis. Alur update dan rollback masih manual.
+- RC dan produksi menunggu hasil pengujian nyata dan persetujuan koneksi WhatsApp.

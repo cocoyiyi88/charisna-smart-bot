@@ -24,3 +24,8 @@ Lingkungan Windows 10 Pro 19045, Intel Core i7-4700MQ, RAM sekitar 15,7 GiB, Nod
 Sebelas uji otomatis lulus. Uji tambahan mengekstrak payload dari installer NSIS lama dan baru, lalu menjalankan keduanya secara bergantian dengan satu database terisolasi. Akun fixture dapat login dengan kata sandi aslinya. Grup tetap tersedia, skema berpindah ke versi 2, dashboard merujuk ke folder yang sama, dan provider nyata tetap dijeda. Uji ini tidak mengeksekusi tahap instalasi NSIS atau menyentuh database produksi.
 
 Worker dari paket terbaru lulus uji HTTP. Packaging menghasilkan installer dan portable unsigned. Audit produksi melaporkan nol temuan dan audit penuh masih mencatat 11 paket tooling bertingkat sedang. Uji startup pada reboot, akses perangkat fisik, dan soak 24 jam masih tertunda.
+
+## Uji kandidat beta.2
+
+Lima belas uji otomatis lulus, termasuk migrasi dan akun Owner, transaksi restore, pembatasan Viewer/Operator, foto JPEG/PNG, dan kontrol startup melalui unit test aplikasi Electron. Uji HTTP mencakup penolakan lintas grup dan pencabutan sesi akun yang dinonaktifkan. Uji browser mock menyelesaikan restore dan membuka halaman akun pada lebar 1440, 768, dan 375 px tanpa luapan horizontal. Lint, typecheck, dan build berhasil. Audit produksi npm melaporkan nol temuan.
+- Pengukuran singkat pada localhost mock dengan 12 request dashboard berurutan mencatat rata-rata 6 ms, maksimum 11 ms, dan RSS worker 68 MiB pada sampel terakhir. Angka ini tidak mengukur stabilitas jangka panjang.
