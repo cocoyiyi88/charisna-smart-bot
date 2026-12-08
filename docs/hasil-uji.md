@@ -35,3 +35,5 @@ Pengujian beta.2 terakhir mencatat 16 uji otomatis lulus. Uji executable Electro
 ## Kandidat RC.1
 
 Lint, typecheck, build dan 21 uji otomatis lulus pada Windows. Audit npm untuk dependency produksi melaporkan nol temuan. Uji baru mencakup pembatasan Administrator, foto WhatsApp dengan stub unduhan, lampiran queued PDF, interval kalender, serta pemeliharaan dengan snapshot dan penghentian worker. Uji soak singkat mengirim tiga pesan simulasi, tanpa restart, antrean terlewat atau baris kejadian ganda. Uji 24 jam belum selesai.
+- Uji UI mock membuat akun staf dan mendelegasikan izin Administrator, lalu membuka kalender bulanan. Lebar 1440, 768 dan 375 px tidak meluap pada tampilan tersebut.
+- Uji HTTPS pada alamat LAN laptop sendiri memakai sertifikat fixture yang dipercaya klien uji. Autentikasi, cookie Secure, Origin, penolakan setup dan pemeliharaan jarak jauh lulus. Perangkat fisik dan Tailscale belum diuji.

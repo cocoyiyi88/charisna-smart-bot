@@ -1,0 +1,12 @@
+# Sesi RC bersama Owner
+
+Gerbang ini berlaku sebelum tag RC. Gunakan installer kandidat yang checksum-nya cocok dengan manifest. Aset kandidat belum ditandatangani.
+
+1. Tentukan jadwal sebelum menyentuh instalasi aktif. Periksa versi, schema, direktori data, profil production dan port. Periksa integritas backup SQLite. Simpan snapshot aktif dan lokasi pemulihan.
+2. Hentikan worker lama melalui mekanisme yang sesuai dengan versi terpasang. Pada kandidat baru, petugas Owner bisa membuka Sistem → Backup dan hentikan worker. Pastikan proses dan port lama benar-benar berhenti sebelum instalasi.
+3. Pasang kandidat di atas instalasi yang ada. Masuk sendiri dengan akun Owner lama. Cocokkan grup, pengingat, foto, schema dan lokasi data. Jangan mengaktifkan WhatsApp nyata atau mengirim pesan sampai disetujui.
+4. Uji dashboard localhost dan HTTPS privat dari komputer utama, Infinix Note 40 Pro+, serta Huawei MatePad SE 11. Gunakan sertifikat yang dipercaya klien. Jangan menambahkan port publik atau mengecualikan validasi sertifikat.
+5. Dalam jendela terpisah yang disetujui, uji login Windows, startup, dashboard ditutup, reboot, dan pemulihan koneksi. Reboot dapat menginterupsi soak, jadi jadwalkan setelah run mock selesai atau dokumentasikan penghentiannya.
+6. Setelah izin WhatsApp nyata diberikan, cabut atau jeda semua target produksi yang tidak ikut uji. Pilih satu grup percobaan, pindai QR, periksa persistensi sesi dan reconnect. Minta izin terpisah sebelum mengirim teks atau lampiran nyata.
+
+Rollback: backup data schema 4 terbaru, hentikan worker, dan uji snapshot schema 3 sebelum upgrade di lokasi terisolasi. Beta.2 tidak membuka schema 4. Periksa pemulihan backup, login, dan antrean sebelum mengalihkan instalasi aktif. Sesi WhatsApp dan berkas lokal tetap pada profil produksi yang sama.
