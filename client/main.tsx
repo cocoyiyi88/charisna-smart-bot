@@ -5,12 +5,15 @@ import './style.css';
 import { Calendar } from './calendar';
 import { Templates, type Template } from './templates';
 import { Homestay } from './homestay';
+import { Accounts, type Account } from './accounts';
+import { TaskPhotos, type Photo, type Task } from './task-photos';
 
 type Group = {id:string; name:string; active:number};
 type Reminder = {id:number; title:string; group_id:string; group_name:string; message:string; next_at:number; repeat_days:number; dynamic:number; active:number};
 type Dashboard = {
   templates:Template[];
   backupCatalog:{created:number;filename:string}[];
+  accounts:Account[]; photos:Photo[];
   diagnostics:{mode:string;provider:string;data:string;database:string;schema:number};
   mock:boolean; homestay:{group_id:string;name:string;paused:number}[]; tasks:{group_id:string;name:string;day:string;title:string;status:string;checklist:string}[]; holidays:{group_id:string;day:string}[]; network?:{url:string;qr:string};
   whatsapp:string; qr:string|null; lastConnected:number|null; groups:Group[]; reminders:Reminder[];
@@ -18,12 +21,12 @@ type Dashboard = {
   audit:{id:number; time:number; action:string; target:string}[];
   stats:{uptime:number; ram:number; totalRam:number; lastBackup?:number; heartbeat:number; cpu:number|null; workerRss:number};
 };
-type Session = {mode:string;setup:boolean; signedIn:boolean; name:string|null};
+type Session = {mode:string;setup:boolean; signedIn:boolean; name:string|null;role?:'owner'|'operator'|'viewer'};
 const connection:Record<string,string> = {connected:'Terhubung', disconnected:'Terputus', connecting:'Menghubungkan', reconnecting:'Menyambungkan ulang', qr:'Pindai QR', authentication:'Perlu login ulang', error:'Gangguan'};
 const queueStatus:Record<string,string> = {waiting:'Dalam antrean', sending:'Mengirim', sent:'Terkirim', uncertain:'Perlu diperiksa', missed:'Terlewat', cancelled:'Dibatalkan'};
 const time = new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 const inputTime = (epoch:number) => new Date(epoch+25_200_000).toISOString().slice(0,16);
-const pages = ['Ringkasan','WhatsApp','Grup','Pengingat','Kalender','Template','Homestay','Riwayat','Sistem'];
+const pages = ['Ringkasan','WhatsApp','Grup','Pengingat','Kalender','Template','Homestay','Riwayat','Akun','Sistem'];
 async function request<T>(path:string, body?:object):Promise<T> {
   const response = await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
   const data=await response.json();
@@ -50,7 +53,7 @@ function App() {
   useEffect(()=>{ void check().catch(e=>setError(e.message)); },[]);
   async function refresh() { setData(await request<Dashboard>('dashboard')); }
   useEffect(()=>{
-    if (!session?.signedIn) return;
+    if (!session?.signedIn || session.role!=='owner') return;
     let closed=false;
     async function poll() {
       try {
@@ -66,7 +69,7 @@ function App() {
     void poll();
     const timer=setInterval(poll,3500);
     return ()=>{ closed=true; clearInterval(timer); };
-  },[session?.signedIn]);
+  },[session?.signedIn,session?.role]);
   useEffect(()=>{ if (error) errorRef.current?.focus(); },[error]);
   async function perform(operation:()=>Promise<unknown>, success='') {
     setBusy(true); setError(''); setNotice('');
@@ -93,12 +96,16 @@ function App() {
       void perform(async()=>{await request(session.setup?'setup':'login',values); await check();});
     }}>
       {session.setup ? <label>Nama owner<input name="name" required maxLength={60} autoComplete="username"/></label> :
-        <input type="hidden" name="username" autoComplete="username" value="Owner"/>}
+        <label>Nama pengguna<input name="username" autoComplete="username" defaultValue="owner" required/></label>}
       <label>Kata sandi<input type="password" name="password" required minLength={session.setup?12:undefined} maxLength={128} autoComplete={session.setup?'new-password':'current-password'}/></label>
       {session.setup && <p className="muted">Gunakan minimal 12 karakter.</p>}
       <button className="primary" disabled={busy}>{busy?'Memproses…':session.setup?'Buat akun':'Masuk'}</button>
     </form> : error && <button onClick={()=>void perform(check)}>Coba lagi</button>}
   </section></main>;
+
+  if (session.role!=='owner') return <StaffWorkspace session={session} logout={async()=>{
+    await request('logout',{});setData(undefined);await check();
+  }}/>;
 
   return <div className="app">
     <aside className={menu?'sidebar open':'sidebar'} id="navigation">
@@ -144,12 +151,14 @@ function App() {
       </li>)}</ul>:<p className="empty">Belum ada pengingat pada pilihan ini.</p>}</section>}
       {page==='Kalender' && <Calendar reminders={data.reminders} groups={data.groups}/>}
       {page==='Template' && <Templates templates={data.templates} busy={busy} mutate={mutate}/>}
-      {page==='Homestay' && <Homestay groups={data.groups} modules={data.homestay} tasks={data.tasks} holidays={data.holidays} busy={busy} mutate={mutate}/>}
+      {page==='Homestay' && <Homestay groups={data.groups} modules={data.homestay} tasks={data.tasks} holidays={data.holidays}
+        photos={data.photos} upload={async body=>{await request('homestay/photo',body);await refresh();}} busy={busy} mutate={mutate}/>}
+      {page==='Akun' && <Accounts users={data.accounts} groups={data.groups} busy={busy} mutate={mutate}/>}
       {page==='Riwayat' && <div className="overview"><section className="panel"><h2>Pengiriman</h2>
         {data.queue.length ? <ul className="rows">{data.queue.map(q=><li key={q.id}><div><strong>{q.title}</strong><span>{q.group_name} · {time.format(q.due_at)} WIB</span></div><span className="status">{queueStatus[q.status]}</span></li>)}</ul>:<p className="empty">Belum ada pengiriman tercatat.</p>}</section>
       <section className="panel"><h2>Aktivitas</h2><ul className="rows">{data.audit.map(a=><li key={a.id}><div><strong>{a.action}</strong><span>{time.format(a.time)} WIB</span></div></li>)}</ul></section></div>}
       {page==='Sistem' && <section className="panel narrow"><h2>Server lokal</h2><dl><div><dt>Uptime bot</dt><dd>{Math.floor(data.stats.uptime/60)} menit</dd></div><div><dt>RAM laptop</dt><dd>{(data.stats.ram/1073741824).toFixed(1)} / {(data.stats.totalRam/1073741824).toFixed(1)} GiB</dd></div><div><dt>RAM worker</dt><dd>{Math.round(data.stats.workerRss/1048576)} MiB</dd></div><div><dt>CPU worker</dt><dd>{data.stats.cpu===null?'Mengukur…':data.stats.cpu.toFixed(1)+'% dari satu inti'}</dd></div><div><dt>Database</dt><dd>SQLite · skema {data.diagnostics.schema}</dd></div><div><dt>Folder data</dt><dd>{data.diagnostics.data}</dd></div><div><dt>File database</dt><dd>{data.diagnostics.database}</dd></div><div><dt>Heartbeat</dt><dd>{time.format(data.stats.heartbeat)} WIB</dd></div><div><dt>Backup terakhir</dt><dd>{data.stats.lastBackup?time.format(data.stats.lastBackup):'Belum tercatat'}</dd></div></dl>
-      {data.network && <div><h3>Akses perangkat lain</h3><p>{data.network.url}</p><img className="qr" src={data.network.qr} alt="Kode QR alamat dashboard"/></div>}<div className="row-actions"><a href="/api/export?format=csv" download>Export CSV</a><a href="/api/export?format=json" download>Export JSON</a></div><button className="primary" disabled={busy} onClick={()=>void mutate('backup',{},'Backup database dibuat.')}>Buat backup</button><BackupCatalog items={data.backupCatalog}/></section>}
+      {data.network && <div><h3>Akses perangkat lain</h3><p>{data.network.url}</p><img className="qr" src={data.network.qr} alt="Kode QR alamat dashboard"/></div>}<div className="row-actions"><a href="/api/export?format=csv" download>Export CSV</a><a href="/api/export?format=json" download>Export JSON</a></div><button className="primary" disabled={busy} onClick={()=>void mutate('backup',{},'Backup database dibuat.')}>Buat backup</button><BackupCatalog items={data.backupCatalog} refreshed={refresh}/></section>}
       </>}
       </main>
     </div>
@@ -158,7 +167,31 @@ function App() {
     </dialog>
   </div>;
 }
-function BackupCatalog({items}:{items:{created:number;filename:string}[]}) {
+function StaffWorkspace({session,logout}:{session:Session;logout:()=>Promise<void>}) {
+  const [workspace,setWorkspace]=useState<{tasks:Task[];photos:Photo[]}>();
+  const [error,setError]=useState('');
+  async function reload() {
+    setWorkspace(await request('workspace'));
+  }
+  useEffect(()=>{void reload().catch(e=>setError(e.message));},[]);
+  return <main>
+    <h1>Ruang kerja Homestay</h1>
+    <p>{session.name} · {session.role}</p>
+    <button onClick={()=>void logout().catch(e=>setError(e.message))}>Keluar</button>
+    <button onClick={()=>void reload().catch(e=>setError(e.message))}>Muat ulang</button>
+    {error && <p role="alert">{error}</p>}
+    {workspace && !workspace.tasks.length && <p>Belum ada tugas.</p>}
+    {workspace?.tasks.map(task=><section className="panel" key={task.group_id+task.day}>
+      <h2>{task.title}</h2><p>{task.name} · {task.day} · {task.status}</p>
+      <ol>{(JSON.parse(task.checklist) as string[]).map(item=><li key={item}>{item}</li>)}</ol>
+      <TaskPhotos task={task} photos={workspace.photos.filter(photo=>photo.group_id===task.group_id && photo.day===task.day)}
+        canUpload={session.role==='operator'} upload={async body=>{await request('homestay/photo',body);await reload();}}/>
+    </section>)}
+  </main>;
+}
+function BackupCatalog({items,refreshed}:{items:{created:number;filename:string}[];refreshed:()=>Promise<void>}) {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [restoreError,setRestoreError]=useState('');
   const [checked,setChecked]=useState<{created:number;integrity:string;schema?:number;bytes?:number}>();
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
@@ -178,8 +211,35 @@ function BackupCatalog({items}:{items:{created:number;filename:string}[]}) {
           'Integritas SQLite lulus · skema '+checked.schema+' · '+Number(checked.bytes).toLocaleString('id-ID')+' byte':
           checked.integrity==='missing'?'File backup tidak ditemukan.':'Pemeriksaan integritas gagal.'}</span>}
       </div>
-      <button onClick={()=>void verify(item.created)} disabled={busy}>Periksa integritas</button>
+      <div className="row-actions">
+        <button onClick={()=>void verify(item.created)} disabled={busy}>Periksa integritas</button>
+        {checked?.created===item.created && checked.integrity==='ok' && window.location.hostname==='127.0.0.1' &&
+          <button onClick={()=>{setRestoreError('');dialog.current?.showModal();}} disabled={busy}>Pulihkan</button>}
+      </div>
     </li>)}</ul>
+    <dialog ref={dialog} aria-labelledby="restore-title" onCancel={event=>{if (busy) event.preventDefault();}}>
+      <h3 id="restore-title">Pulihkan backup</h3>
+      <p>Grup, jadwal, dan tugas aktif akan diganti. Backup pengaman dibuat lebih dahulu. Jadwal hasil pemulihan dijeda. Akun dan sesi WhatsApp tetap pada profil ini.</p>
+      <form onSubmit={async event=>{
+        event.preventDefault();
+        const form=event.currentTarget;
+        const values=Object.fromEntries(new FormData(form));
+        setBusy(true);setRestoreError('');
+        try {
+          await request('backup/restore',{...values,created:checked?.created});
+          form.reset();dialog.current?.close();setChecked(undefined);await refreshed();
+        } catch(error){setRestoreError((error as Error).message);}
+        finally{setBusy(false);}
+      }}>
+        {restoreError && <p role="alert">{restoreError}</p>}
+        <label>Ketik PULIHKAN<input name="confirm" required pattern="PULIHKAN" autoComplete="off"/></label>
+        <label>Kata sandi Owner<input name="password" type="password" required autoComplete="current-password"/></label>
+        <div className="row-actions">
+          <button type="button" autoFocus disabled={busy} onClick={()=>{dialog.current?.querySelector('form')?.reset();dialog.current?.close();}}>Batal</button>
+          <button className="primary" disabled={busy}>{busy?'Memulihkan…':'Pulihkan backup'}</button>
+        </div>
+      </form>
+    </dialog>
   </section>;
 }
 function GroupFilter({groups,value,change}:{groups:Group[];value:string;change:(value:string)=>void}) {

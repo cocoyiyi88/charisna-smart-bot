@@ -1,15 +1,16 @@
 import React, { useState } from 'react';
+import { TaskPhotos, type Photo, type Task } from './task-photos';
 
 type Group={id:string;name:string;active:number};
 type Module={group_id:string;name:string;paused:number};
-type Task={group_id:string;name:string;day:string;title:string;status:string;checklist:string};
 type Holiday={group_id:string;day:string};
 type Props={
-  groups:Group[]; modules:Module[]; tasks:Task[]; holidays:Holiday[];
+  groups:Group[]; modules:Module[]; tasks:Task[]; holidays:Holiday[]; photos:Photo[];
+  upload:(body:object)=>Promise<unknown>;
   busy:boolean; mutate:(path:string,body:object,message:string)=>Promise<void>
 };
 
-export function Homestay({groups,modules,tasks,holidays,busy,mutate}:Props) {
+export function Homestay({groups,modules,tasks,holidays,photos,upload,busy,mutate}:Props) {
   const [filter,setFilter]=useState('');
   return <div className="overview">
     <section className="panel"><h2>Riwayat kebersihan</h2>
@@ -20,6 +21,7 @@ export function Homestay({groups,modules,tasks,holidays,busy,mutate}:Props) {
       <ul className="rows">{tasks.filter(task=>!filter||task.group_id===filter).map(task=><li key={task.group_id+task.day}>
         <details><summary><strong>{task.title}</strong> · {task.day} · {task.status}</summary>
           <p>{task.name}</p><ol>{(JSON.parse(task.checklist) as string[]).map(item=><li key={item}>{item}</li>)}</ol>
+          <TaskPhotos task={task} photos={photos.filter(photo=>photo.group_id===task.group_id && photo.day===task.day)} canUpload upload={upload}/>
         </details>
       </li>)}</ul>
       {!tasks.length && <p className="empty">Belum ada pekerjaan tercatat.</p>}

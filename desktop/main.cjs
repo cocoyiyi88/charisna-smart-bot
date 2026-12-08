@@ -1,9 +1,10 @@
-const { app, BrowserWindow, Menu, Tray, nativeImage, shell } = require('electron');
+const { app, BrowserWindow, Menu, Tray, nativeImage, shell, dialog } = require('electron');
 const { spawn } = require('node:child_process');
 const { openSync, closeSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
+const { loginControl } = require('./startup.cjs');
 
-const { data, port, profile } = require('../server/runtime.cjs').runtime();
+const { data, port, profile, mode } = require('../server/runtime.cjs').runtime();
 const address = 'http://127.0.0.1:' + port;
 async function workerMatches() {
   let response;
@@ -15,6 +16,7 @@ async function workerMatches() {
   return true;
 }
 let window, tray;
+const startup=loginControl(app,{platform:process.platform,mode,portable:!!process.env.PORTABLE_EXECUTABLE_FILE});
 
 async function ensureServer() {
   if (await workerMatches()) return;
@@ -59,12 +61,21 @@ else {
     const icon=nativeImage.createFromBuffer(Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=','base64'));
     tray=new Tray(icon.resize({width:16,height:16}));
     tray.setToolTip('Charisna Smart Bot');
-    tray.setContextMenu(Menu.buildFromTemplate([
+    function trayMenu() {
+      tray.setContextMenu(Menu.buildFromTemplate([
       {label:'Buka dashboard',click:()=>void openDashboard().catch(error=>console.error(error.message))},
       {label:'Buka di browser',click:()=>void shell.openExternal(address)},
+      ...(startup?[{label:'Jalankan saat masuk Windows',type:'checkbox',checked:startup.enabled(),click:item=>{
+        try {startup.set(item.checked);}
+        catch {dialog.showErrorBox('Startup Windows','Pengaturan startup tidak dapat disimpan.');}
+        trayMenu();
+      }}]:[]),
       {label:'Keluar dari dashboard',click:()=>app.quit()}
-    ]));
+      ]));
+    }
+    trayMenu();
     tray.on('double-click',()=>void openDashboard().catch(error=>console.error(error.message)));
-    await openDashboard();
+    if (process.argv.includes('--startup-minimized')) await ensureServer();
+    else await openDashboard();
   }).catch(error=>{require('electron').dialog.showErrorBox('Charisna Smart Bot',error.message);app.quit();});
 }
