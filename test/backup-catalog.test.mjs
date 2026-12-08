@@ -14,7 +14,7 @@ test('lists managed snapshots and verifies or reports unavailable snapshots',asy
     const created=await manager.run();
     assert.deepEqual(manager.list().map(row=>({...row})),[{created,filename:'charisna-'+created+'.sqlite'}]);
     assert.equal(manager.inspect(created).integrity,'ok');
-    assert.equal(manager.inspect(created).schema,2);
+    assert.equal(manager.inspect(created).schema,3);
     assert.equal(manager.inspect(created).bytes>0,true);
     assert.equal(manager.inspect('/outside.sqlite'),null);
     const file=join(directory,'backups','charisna-'+created+'.sqlite');

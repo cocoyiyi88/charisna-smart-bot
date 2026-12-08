@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-export const SCHEMA_VERSION=2;
+export const SCHEMA_VERSION=3;
 export function openStore(path) {
   const db = new DatabaseSync(path);
   try {
@@ -54,7 +54,17 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS message_templates (id INTEGER PRIMARY KEY, title TEXT NOT NULL, message TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS dynamic_reminders (reminder_id INTEGER PRIMARY KEY REFERENCES reminders(id) ON DELETE CASCADE);
-    PRAGMA user_version = 2;
+    CREATE TABLE IF NOT EXISTS homestay_photos (
+      id INTEGER PRIMARY KEY, group_id TEXT NOT NULL, day TEXT NOT NULL, mime TEXT NOT NULL,
+      content BLOB NOT NULL, created INTEGER NOT NULL,
+      FOREIGN KEY(group_id,day) REFERENCES homestay_tasks(group_id,day) ON DELETE CASCADE
+    );
+    CREATE INDEX IF NOT EXISTS homestay_photos_task ON homestay_photos(group_id,day);
+    CREATE TABLE IF NOT EXISTS staff_accounts (
+      username TEXT PRIMARY KEY, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('operator','viewer')),
+      group_id TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1
+    );
+    PRAGMA user_version = 3;
     COMMIT;
   `);
   } catch(error) { db.close(); throw error; }

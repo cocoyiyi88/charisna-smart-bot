@@ -66,6 +66,14 @@ test('loopback setup, session, guarded API, and backup', async () => {
     assert.match(await (await call('export?format=csv',undefined,cookie)).text(),/Tanggal WIB/);
     assert.equal(typeof (await (await call('health')).json()).heartbeat,'number');
     assert.equal((await call('backup',{},cookie)).status,200);
+    const backupId=(await (await call('dashboard',undefined,cookie)).json()).backupCatalog[0].created;
+    assert.equal((await call('group',{id:settings.group,active:false},cookie)).status,200);
+    assert.equal((await call('backup/restore',{created:backupId,confirm:'PULIHKAN',password:'not-owner-password'},cookie)).status,401);
+    assert.equal((await call('backup/restore',{created:backupId,confirm:'PULIHKAN',password:'test-password-unique'},cookie)).status,200);
+    const recovered=await (await call('dashboard',undefined,cookie)).json();
+    assert.equal(recovered.groups.find(group=>group.id===settings.group).active,1);
+    assert.equal(recovered.homestay[0].paused,1);
+    assert.equal(recovered.reminders[0].active,0);
     const backupNames=(await readdir(join(dir,'backups'))).filter(name=>name.endsWith('.sqlite')).sort();
     const restored=join(dir,'restored.sqlite');
     await copyFile(join(dir,'backups',backupNames.at(-1)),restored);
@@ -74,6 +82,36 @@ test('loopback setup, session, guarded API, and backup', async () => {
       assert.equal(snapshotDb.prepare('PRAGMA integrity_check').get().integrity_check,'ok');
       assert.equal(snapshotDb.prepare('SELECT count(*) AS n FROM homestay_groups').get().n,1);
     } finally { snapshotDb.close(); }
+    const account={username:'viewer-test',group:settings.group,password:'staff-test-password',role:'viewer'};
+    assert.equal((await call('account',account,cookie)).status,200);
+    const staff=await call('login',{username:account.username,password:account.password});
+    assert.equal(staff.status,200);
+    const staffCookie=staff.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call('workspace',undefined,staffCookie)).status,200);
+    assert.equal((await call('dashboard',undefined,staffCookie)).status,403);
+    assert.equal((await call('export?format=csv',undefined,staffCookie)).status,403);
+    assert.equal((await call('account',account,staffCookie)).status,403);
+    assert.equal((await call('homestay/photo',{group:settings.group},staffCookie)).status,403);
+    assert.equal((await call('backup/restore',{created:backupId},staffCookie)).status,403);
+    const fixtureDb=new DatabaseSync(join(dir,'charisna.sqlite'));
+    try {
+      fixtureDb.prepare("INSERT OR IGNORE INTO homestay_tasks(group_id,day,title,checklist) VALUES (?,'2026-12-01','Foto Uji','[]')").run(settings.group);
+    } finally {fixtureDb.close();}
+    const operator={...account,username:'operator-test',role:'operator'};
+    assert.equal((await call('account',operator,cookie)).status,200);
+    const operatorLogin=await call('login',{username:operator.username,password:operator.password});
+    assert.equal(operatorLogin.status,200);
+    const operatorCookie=operatorLogin.headers.get('set-cookie').split(';')[0];
+    const photo={group:settings.group,day:'2026-12-01',mime:'image/png',
+      encoded:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII='};
+    assert.equal((await call('homestay/photo',{...photo,group:'uji-mock@g.us'},operatorCookie)).status,403);
+    const upload=await call('homestay/photo',photo,operatorCookie);
+    assert.equal(upload.status,200);
+    const imagePath='homestay/photos/'+(await upload.json()).id;
+    assert.equal((await call(imagePath)).status,401);
+    assert.equal((await call(imagePath,undefined,staffCookie)).headers.get('content-type'),'image/png');
+    assert.equal((await call('account/status',{username:account.username,enabled:false},cookie)).status,200);
+    assert.equal((await call('workspace',undefined,staffCookie)).status,401);
     assert.equal((await call('logout',{},cookie)).status,200);
     assert.equal((await call('dashboard',undefined,cookie)).status,401);
     assert.equal((await call('login',{password:'wrong-password'})).status,401);

@@ -12,17 +12,22 @@ export function sessionManager() {
   const read=request=>request.headers.cookie?.split(';').map(value=>value.trim())
     .find(value=>value.startsWith('charisna_session='))?.slice('charisna_session='.length);
   return {
-    valid(request) {
+    account(request) {
       const token=read(request);
-      return !!token && (tokens.get(token) || 0)>Date.now();
+      const session=tokens.get(token);
+      return session?.expiry>Date.now() ? session.account : null;
     },
-    create(response,secure=false) {
+    valid(request) {return this.account(request)!==null;},
+    create(response,secure=false,account='owner') {
       const now=Date.now();
-      for (const [token,expiry] of tokens) if (expiry<=now) tokens.delete(token);
+      for (const [token,session] of tokens) if (session.expiry<=now) tokens.delete(token);
       if (tokens.size>=25) tokens.delete(tokens.keys().next().value);
       const token=randomBytes(32).toString('hex');
-      tokens.set(token,now+28_800_000);
+      tokens.set(token,{expiry:now+28_800_000,account});
       response.setHeader('Set-Cookie','charisna_session='+token+'; Path=/; HttpOnly; SameSite=Strict; Max-Age=28800'+(secure?'; Secure':''));
+    },
+    revoke(account) {
+      for (const [token,session] of tokens) if (session.account===account) tokens.delete(token);
     },
     clear(response,request) {
       tokens.delete(read(request));

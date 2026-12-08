@@ -15,16 +15,23 @@ export function backupManager(db,directory) {
   const folder=join(directory,'backups');
   let pending;
   const latest=()=>db.prepare('SELECT created FROM backup_history ORDER BY created DESC LIMIT 1').get()?.created;
+  function restorePath(created) {
+    if (!Number.isSafeInteger(created) || created<=0) return null;
+    const filename='charisna-'+created+'.sqlite';
+    if (!db.prepare('SELECT 1 FROM backup_history WHERE created=? AND filename=?').get(created,filename)) return null;
+    return join(folder,filename);
+  }
   return {
     latest,
+    restorePath,
     list() {
       return db.prepare('SELECT created,filename FROM backup_history ORDER BY created DESC LIMIT 50').all();
     },
     inspect(created) {
-      if (!Number.isSafeInteger(created) || created<=0) return null;
       const filename='charisna-'+created+'.sqlite';
-      if (!db.prepare('SELECT 1 FROM backup_history WHERE created=? AND filename=?').get(created,filename)) return null;
-      const path=join(folder,filename);
+      const path=restorePath(created);
+      if (!path) return null;
+
       let snapshot;
       try {
         const bytes=statSync(path).size;
@@ -38,7 +45,7 @@ export function backupManager(db,directory) {
     },
     run() {
       if (pending) return pending;
-      const created=Date.now();
+      const created=Math.max(Date.now(),(latest() || 0)+1);
       const filename='charisna-'+created+'.sqlite';
       mkdirSync(folder,{recursive:true});
       const partial=join(folder,filename+'.partial');

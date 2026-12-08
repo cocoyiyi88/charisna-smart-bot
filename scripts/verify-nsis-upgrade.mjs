@@ -56,9 +56,9 @@ try {
     const result=await (await fetch(origin+'/api/dashboard',{headers:{cookie}})).json();
     assert.equal(result.groups[0].id,'upgrade-test@g.us');
     assert.equal(result.diagnostics.database,file);
-    assert.equal(result.diagnostics.schema,2);
+    assert.equal(result.diagnostics.schema,3);
     assert.equal(result.diagnostics.provider,'disabled');
     assert.equal((await fetch(origin)).status,200);
   });
-  console.log('NSIS payload upgrade passed: original login, group, schema 2, same directory, provider paused.');
+  console.log('NSIS payload upgrade passed: original login, group, schema 3, same directory, provider paused.');
 } finally {await rm(sandbox,{recursive:true,force:true,maxRetries:8,retryDelay:300});}
