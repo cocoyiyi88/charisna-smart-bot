@@ -7,3 +7,11 @@ CI Windows dijalankan pada perubahan source dan memakai SQLite terisolasi serta 
 Untuk update manual, ambil executable dan SHA256SUMS.txt dari release repo yang sama, verifikasi hash dengan Get-FileHash, buat snapshot database, hentikan worker versi lama, dan pasang build yang sudah diperiksa. Paket lokal belum ditandatangani. Tidak ada auto-update yang memakai token GitHub dari aplikasi.
 
 Untuk build pratinjau terbaru, gunakan folder release/operational-preview. Paket tersebut merupakan artefak lokal unsigned. Nomor beta ditentukan setelah repo private dan tag remote diverifikasi.
+
+## Deployment beta pertama
+- Repo private: https://github.com/cocoyiyi88/charisna-smart-bot
+- Pre-release: https://github.com/cocoyiyi88/charisna-smart-bot/releases/tag/v1.0.0-beta.1
+- Commit beta: 6fbbce2ad299fb1d44d69d18758a7cbc9d7b8e99.
+- CI tag: https://github.com/cocoyiyi88/charisna-smart-bot/actions/runs/48046210452
+- Aset unsigned dibangun dari tag dan diverifikasi sebelum diunggah. Workflow packaging mematikan publikasi implisit agar token pribadi tidak diperlukan pada runner.
+- Kelanjutan develop menambahkan riwayat backup dan verifikasi SQLite pada halaman Sistem. Pengujian UI pada 375 px lulus. Restore produksi masih mengikuti prosedur offline.
