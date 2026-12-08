@@ -2,6 +2,7 @@ import { createServer } from 'node:http';
 import { networkDashboard } from './network.mjs';
 import { exportTasks } from './exports.mjs';
 import { mkdirSync, existsSync, createReadStream } from 'node:fs';
+import { invalidTokens } from './templates.mjs';
 import { backupManager } from './operations.mjs';
 import { homestayDue, deliverHomestay, planHomestay, routeCommand } from './homestay.mjs';
 import { createMockWhatsApp } from './mock.mjs';
@@ -23,6 +24,7 @@ const sessions = sessionManager();
 const network=networkDashboard();
 let networkServer;
 const provider = providerKind==='whatsapp' ? createWhatsApp(join(data,'whatsapp'),event=>routeCommand(db,event)) : providerKind==='mock' ? createMockWhatsApp() : {status:'disconnected',connected:false,stop(){}};
+let cpu=null, cpuUsage=process.cpuUsage(), cpuTime=process.hrtime.bigint();
 let db, interval, backups, heartbeat=Date.now(), failures=0, retryAt=0, running;
 
 function audit(action,target='') {
@@ -79,13 +81,14 @@ async function api(req,res,path,local) {
       diagnostics:{mode,provider:providerKind,data,database:join(data,'charisna.sqlite'),schema:SCHEMA_VERSION}, network:network ? await network.details() : null, mock:!!provider.mock, whatsapp:provider.status, lastConnected:provider.lastConnected,
       qr:provider.qr ? await QRCode.toDataURL(provider.qr) : null,
       groups:db.prepare('SELECT * FROM groups ORDER BY name').all(),
-      reminders:db.prepare('SELECT r.*,g.name AS group_name FROM reminders r JOIN groups g ON g.id=r.group_id ORDER BY r.next_at').all(),
+      templates:db.prepare('SELECT * FROM message_templates ORDER BY title').all(),
+      reminders:db.prepare('SELECT r.*,g.name AS group_name,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM reminders r JOIN groups g ON g.id=r.group_id ORDER BY r.next_at').all(),
       queue:db.prepare('SELECT q.*,r.title,g.name AS group_name FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id ORDER BY q.due_at DESC LIMIT 100').all(),
       homestay:db.prepare('SELECT h.*,g.name FROM homestay_groups h JOIN groups g ON g.id=h.group_id ORDER BY g.name').all(),
       tasks:db.prepare('SELECT t.*,g.name FROM homestay_tasks t JOIN groups g ON g.id=t.group_id ORDER BY day DESC LIMIT 100').all(),
       holidays:db.prepare('SELECT * FROM homestay_holidays ORDER BY day').all(),
       audit:db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 50').all(),
-      stats:{ uptime:process.uptime(), hostUptime:uptime(), ram:totalmem()-freemem(), totalRam:totalmem(), cores:availableParallelism(), heartbeat, lastBackup:backups.latest() }
+      stats:{ uptime:process.uptime(), hostUptime:uptime(), ram:totalmem()-freemem(), totalRam:totalmem(), cores:availableParallelism(), cpu, workerRss:process.memoryUsage.rss(), heartbeat, lastBackup:backups.latest() }
     };
   }
   if (method!=='POST') fail(404,'Halaman tidak ditemukan.');
@@ -117,6 +120,19 @@ async function api(req,res,path,local) {
       audit(body.active?'Grup diaktifkan':'Grup dinonaktifkan',id);
       break;
     }
+    case '/api/template': {
+      const title=clean(body.title,120);
+      const message=clean(body.message,4000);
+      if (invalidTokens(message).length) fail(400,'Template memuat variabel yang tidak didukung.');
+      if (body.id==null) db.prepare('INSERT INTO message_templates(title,message) VALUES (?,?)').run(title,message);
+      else if (!db.prepare('UPDATE message_templates SET title=?,message=? WHERE id=?').run(title,message,Number(body.id)).changes) fail(404,'Template tidak ditemukan.');
+      audit('Template disimpan');
+      break;
+    }
+    case '/api/template/delete':
+      db.prepare('DELETE FROM message_templates WHERE id=?').run(Number(body.id));
+      audit('Template dihapus');
+      break;
     case '/api/reminder': {
       const group=clean(body.group,128);
       const title=clean(body.title,120);
@@ -125,13 +141,21 @@ async function api(req,res,path,local) {
       const next=Number(body.next);
       const days=Number(body.days);
       if (!Number.isSafeInteger(next) || next<=Date.now() || ![0,1,7].includes(days)) fail(400,'Pilih waktu mendatang dan pengulangan yang tersedia.');
+      if (body.dynamic===true && invalidTokens(message).length) fail(400,'Pesan memuat variabel yang tidak didukung.');
+      let reminderId=Number(body.id);
+      db.exec('BEGIN IMMEDIATE');
+      try {
       if (body.id != null) {
         if (!db.prepare('UPDATE reminders SET title=?, group_id=?, message=?, next_at=?, repeat_days=?, active=0 WHERE id=?').run(title,group,message,next,days,Number(body.id)).changes) fail(404,'Pengingat tidak ditemukan.');
         db.prepare("UPDATE queue SET status='cancelled' WHERE reminder_id=? AND status='waiting'").run(Number(body.id));
       } else {
-        db.prepare('INSERT INTO reminders(title,group_id,message,next_at,repeat_days,active) VALUES(?,?,?,?,?,0)').run(title,group,message,next,days);
+        reminderId=Number(db.prepare('INSERT INTO reminders(title,group_id,message,next_at,repeat_days,active) VALUES(?,?,?,?,?,0)').run(title,group,message,next,days).lastInsertRowid);
       }
+      if (body.dynamic===true) db.prepare('INSERT OR IGNORE INTO dynamic_reminders VALUES (?)').run(reminderId);
+      else db.prepare('DELETE FROM dynamic_reminders WHERE reminder_id=?').run(reminderId);
       audit('Pengingat disimpan nonaktif', title);
+      db.exec('COMMIT');
+      } catch (error) {db.exec('ROLLBACK');throw error;}
       break;
     }
     case '/api/reminder/status': {
@@ -226,6 +250,12 @@ server.listen(port,'127.0.0.1',async () => {
   db.exec("UPDATE queue SET status='uncertain' WHERE status='sending'; UPDATE homestay_queue SET status='uncertain' WHERE status='sending'");
   interval=setInterval(()=>{
     if (running) return;
+    const sample=process.cpuUsage();
+    const sampledAt=process.hrtime.bigint();
+    const elapsedUs=Number(sampledAt-cpuTime)/1000;
+    cpu=100*(sample.user+sample.system-cpuUsage.user-cpuUsage.system)/elapsedUs;
+    cpuUsage=sample;
+    cpuTime=sampledAt;
     running=(async()=>{
       if (providerKind!=='disabled') {
         fillQueue(db);

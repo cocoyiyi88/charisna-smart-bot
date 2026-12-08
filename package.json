@@ -35,6 +35,7 @@
   },
   "main": "desktop/main.cjs",
   "overrides": {
-    "tar": "8.1.5"
+    "tar": "8.1.5",
+    "minimatch@^10.2.4": "11.0.11"
   }
 }

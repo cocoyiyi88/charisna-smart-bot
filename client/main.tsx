@@ -1,24 +1,27 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import { Calendar } from './calendar';
+import { Templates, type Template } from './templates';
 import { Homestay } from './homestay';
 
 type Group = {id:string; name:string; active:number};
-type Reminder = {id:number; title:string; group_id:string; group_name:string; message:string; next_at:number; repeat_days:number; active:number};
+type Reminder = {id:number; title:string; group_id:string; group_name:string; message:string; next_at:number; repeat_days:number; dynamic:number; active:number};
 type Dashboard = {
+  templates:Template[];
   diagnostics:{mode:string;provider:string;data:string;database:string;schema:number};
   mock:boolean; homestay:{group_id:string;name:string;paused:number}[]; tasks:{group_id:string;name:string;day:string;title:string;status:string;checklist:string}[]; holidays:{group_id:string;day:string}[]; network?:{url:string;qr:string};
   whatsapp:string; qr:string|null; lastConnected:number|null; groups:Group[]; reminders:Reminder[];
   queue:{id:number; title:string; due_at:number; group_name:string; status:string}[];
   audit:{id:number; time:number; action:string; target:string}[];
-  stats:{uptime:number; ram:number; totalRam:number; lastBackup?:number; heartbeat:number};
+  stats:{uptime:number; ram:number; totalRam:number; lastBackup?:number; heartbeat:number; cpu:number|null; workerRss:number};
 };
 type Session = {mode:string;setup:boolean; signedIn:boolean; name:string|null};
 const connection:Record<string,string> = {connected:'Terhubung', disconnected:'Terputus', connecting:'Menghubungkan', reconnecting:'Menyambungkan ulang', qr:'Pindai QR', authentication:'Perlu login ulang', error:'Gangguan'};
 const queueStatus:Record<string,string> = {waiting:'Dalam antrean', sending:'Mengirim', sent:'Terkirim', uncertain:'Perlu diperiksa', missed:'Terlewat', cancelled:'Dibatalkan'};
 const time = new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 const inputTime = (epoch:number) => new Date(epoch+25_200_000).toISOString().slice(0,16);
-const pages = ['Ringkasan','WhatsApp','Grup','Pengingat','Homestay','Riwayat','Sistem'];
+const pages = ['Ringkasan','WhatsApp','Grup','Pengingat','Kalender','Template','Homestay','Riwayat','Sistem'];
 async function request<T>(path:string, body?:object):Promise<T> {
   const response = await fetch('/api/'+path,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:undefined);
   const data=await response.json();
@@ -137,25 +140,28 @@ function App() {
       {list.length ? <ul className="rows">{list.map(r=><li key={r.id}><div><strong>{r.title}</strong><span>{r.group_name} · {time.format(r.next_at)} WIB · {r.active?'Aktif':'Nonaktif'}</span></div>
         <div className="row-actions"><button onClick={()=>openReminder(r)}>Edit</button><button disabled={busy} onClick={()=>void mutate('reminder/status',{id:r.id,active:!r.active},'Status pengingat diperbarui.')}>{r.active?'Nonaktifkan':'Aktifkan'}</button></div>
       </li>)}</ul>:<p className="empty">Belum ada pengingat pada pilihan ini.</p>}</section>}
+      {page==='Kalender' && <Calendar reminders={data.reminders} groups={data.groups}/>}
+      {page==='Template' && <Templates templates={data.templates} busy={busy} mutate={mutate}/>}
       {page==='Homestay' && <Homestay groups={data.groups} modules={data.homestay} tasks={data.tasks} holidays={data.holidays} busy={busy} mutate={mutate}/>}
       {page==='Riwayat' && <div className="overview"><section className="panel"><h2>Pengiriman</h2>
         {data.queue.length ? <ul className="rows">{data.queue.map(q=><li key={q.id}><div><strong>{q.title}</strong><span>{q.group_name} · {time.format(q.due_at)} WIB</span></div><span className="status">{queueStatus[q.status]}</span></li>)}</ul>:<p className="empty">Belum ada pengiriman tercatat.</p>}</section>
       <section className="panel"><h2>Aktivitas</h2><ul className="rows">{data.audit.map(a=><li key={a.id}><div><strong>{a.action}</strong><span>{time.format(a.time)} WIB</span></div></li>)}</ul></section></div>}
-      {page==='Sistem' && <section className="panel narrow"><h2>Server lokal</h2><dl><div><dt>Uptime bot</dt><dd>{Math.floor(data.stats.uptime/60)} menit</dd></div><div><dt>RAM laptop</dt><dd>{(data.stats.ram/1073741824).toFixed(1)} / {(data.stats.totalRam/1073741824).toFixed(1)} GiB</dd></div><div><dt>Database</dt><dd>SQLite · skema {data.diagnostics.schema}</dd></div><div><dt>Folder data</dt><dd>{data.diagnostics.data}</dd></div><div><dt>File database</dt><dd>{data.diagnostics.database}</dd></div><div><dt>Heartbeat</dt><dd>{time.format(data.stats.heartbeat)} WIB</dd></div><div><dt>Backup terakhir</dt><dd>{data.stats.lastBackup?time.format(data.stats.lastBackup):'Belum tercatat'}</dd></div></dl>
+      {page==='Sistem' && <section className="panel narrow"><h2>Server lokal</h2><dl><div><dt>Uptime bot</dt><dd>{Math.floor(data.stats.uptime/60)} menit</dd></div><div><dt>RAM laptop</dt><dd>{(data.stats.ram/1073741824).toFixed(1)} / {(data.stats.totalRam/1073741824).toFixed(1)} GiB</dd></div><div><dt>RAM worker</dt><dd>{Math.round(data.stats.workerRss/1048576)} MiB</dd></div><div><dt>CPU worker</dt><dd>{data.stats.cpu===null?'Mengukur…':data.stats.cpu.toFixed(1)+'% dari satu inti'}</dd></div><div><dt>Database</dt><dd>SQLite · skema {data.diagnostics.schema}</dd></div><div><dt>Folder data</dt><dd>{data.diagnostics.data}</dd></div><div><dt>File database</dt><dd>{data.diagnostics.database}</dd></div><div><dt>Heartbeat</dt><dd>{time.format(data.stats.heartbeat)} WIB</dd></div><div><dt>Backup terakhir</dt><dd>{data.stats.lastBackup?time.format(data.stats.lastBackup):'Belum tercatat'}</dd></div></dl>
       {data.network && <div><h3>Akses perangkat lain</h3><p>{data.network.url}</p><img className="qr" src={data.network.qr} alt="Kode QR alamat dashboard"/></div>}<div className="row-actions"><a href="/api/export?format=csv" download>Export CSV</a><a href="/api/export?format=json" download>Export JSON</a></div><button className="primary" disabled={busy} onClick={()=>void mutate('backup',{},'Backup database dibuat.')}>Buat backup</button></section>}
       </>}
       </main>
     </div>
     <dialog ref={dialog} aria-labelledby="reminder-title"><h2 id="reminder-title">{editing?'Edit pengingat':'Tambah pengingat'}</h2>
-      <ReminderForm key={editing?.id ?? 'new'} editing={editing} groups={activeGroups} close={()=>dialog.current?.close()} done={async()=>{dialog.current?.close();setNotice('Pengingat disimpan nonaktif.');await refresh();navigate('Pengingat');}}/>
+      <ReminderForm key={editing?.id ?? 'new'} editing={editing} groups={activeGroups} templates={data?.templates ?? []} close={()=>dialog.current?.close()} done={async()=>{dialog.current?.close();setNotice('Pengingat disimpan nonaktif.');await refresh();navigate('Pengingat');}}/>
     </dialog>
   </div>;
 }
 function GroupFilter({groups,value,change}:{groups:Group[];value:string;change:(value:string)=>void}) {
   return <label className="filter">Grup<select value={value} onChange={e=>change(e.target.value)}><option value="">Semua grup</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>;
 }
-function ReminderForm({editing,groups,close,done}:{editing:Reminder|null;groups:Group[];close:()=>void;done:()=>Promise<void>}) {
+function ReminderForm({editing,groups,templates,close,done}:{editing:Reminder|null;groups:Group[];templates:Template[];close:()=>void;done:()=>Promise<void>}) {
   const [message,setMessage]=useState(editing?.message ?? '');
+  const [dynamic,setDynamic]=useState(!!editing?.dynamic);
   const [error,setError]=useState('');
   const [busy,setBusy]=useState(false);
   return <form onSubmit={async event=>{
@@ -163,7 +169,7 @@ function ReminderForm({editing,groups,close,done}:{editing:Reminder|null;groups:
     const values=Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true); setError('');
     try {
-      await request('reminder',{...values,id:editing?.id,next:Date.parse(String(values.when)+'+07:00')});
+      await request('reminder',{...values,dynamic,id:editing?.id,next:Date.parse(String(values.when)+'+07:00')});
       event.currentTarget?.reset();
       setMessage('');
       await done();
@@ -174,6 +180,13 @@ function ReminderForm({editing,groups,close,done}:{editing:Reminder|null;groups:
     <label>Judul<input name="title" defaultValue={editing?.title} required maxLength={120}/></label>
     <label>Grup tujuan<select name="group" defaultValue={editing?.group_id ?? ''} required><option value="">Pilih grup aktif</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>
     <div className="form-grid"><label>Waktu (WIB)<input type="datetime-local" name="when" defaultValue={editing?inputTime(editing.next_at):undefined} required/></label><label>Pengulangan<select name="days" defaultValue={editing?.repeat_days ?? 0}><option value="0">Sekali</option><option value="1">Harian</option><option value="7">Mingguan</option></select></label></div>
+    {!!templates.length && <label>Salin dari template<select defaultValue="" onChange={event=>{
+      const item=templates.find(template=>template.id===Number(event.target.value));
+      if (item) {setMessage(item.message);setDynamic(true);}
+    }}>
+      <option value="">Pilih template</option>{templates.map(item=><option key={item.id} value={item.id}>{item.title}</option>)}
+    </select></label>}
+    <label className="check"><input type="checkbox" checked={dynamic} onChange={event=>setDynamic(event.target.checked)}/>Isi variabel template saat dikirim</label>
     <label>Pesan<textarea name="message" value={message} onChange={e=>setMessage(e.target.value)} required maxLength={4000} rows={4}/></label>
     {message && <details><summary>Pratinjau pesan</summary><p className="preview">{message}</p></details>}
     <div className="row-actions"><button type="button" onClick={close}>Batal</button><button className="primary" disabled={busy}>Simpan nonaktif</button></div>

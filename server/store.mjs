@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-export const SCHEMA_VERSION=1;
+export const SCHEMA_VERSION=2;
 export function openStore(path) {
   const db = new DatabaseSync(path);
   try {
@@ -52,7 +52,9 @@ export function openStore(path) {
     );
     CREATE TABLE IF NOT EXISTS backup_history (created INTEGER PRIMARY KEY, filename TEXT NOT NULL);
     CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL);
-    PRAGMA user_version = 1;
+    CREATE TABLE IF NOT EXISTS message_templates (id INTEGER PRIMARY KEY, title TEXT NOT NULL, message TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS dynamic_reminders (reminder_id INTEGER PRIMARY KEY REFERENCES reminders(id) ON DELETE CASCADE);
+    PRAGMA user_version = 2;
     COMMIT;
   `);
   } catch(error) { db.close(); throw error; }

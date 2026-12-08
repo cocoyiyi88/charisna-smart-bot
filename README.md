@@ -47,3 +47,5 @@ Lihat [panduan operasional lanjutan](docs/operasional.md) untuk mode mock, watch
 ## Pemulihan akun Owner
 
 Build pemulihan memakai profil production secara default dan menjeda provider nyata. Gunakan CHARISNA_MODE=mock untuk simulasi terpisah. Lihat [panduan pemulihan](docs/data-recovery.md) untuk meneruskan login lama.
+
+Kalender menampilkan pengingat aktif sekali kirim, harian dan mingguan dalam WIB. Template mendukung nama grup, hari, tanggal dan jam terjadwal ketika opsi variabel dipilih pada formulir pengingat. Pengingat yang sudah ada tetap memakai teks sebelumnya. Halaman Sistem menampilkan CPU dan RAM proses worker.

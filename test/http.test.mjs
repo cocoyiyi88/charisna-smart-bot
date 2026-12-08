@@ -54,6 +54,14 @@ test('loopback setup, session, guarded API, and backup', async () => {
     const configured=await (await call('dashboard',undefined,cookie)).json();
     assert.equal(configured.homestay.length,1);
     assert.equal(configured.holidays.length,1);
+    assert.equal((await call('template',{title:'Pagi',message:'{{nama_grup}} {{jam}}'},cookie)).status,200);
+    assert.equal((await call('template',{title:'Rusak',message:'{{constructor}}'},cookie)).status,400);
+    assert.equal((await call('template',{title:'Tanpa sesi',message:'Halo'})).status,401);
+    const reminder={title:'Pengingat uji',group:settings.group,message:'{{nama_grup}} {{jam}}',next:Date.now()+3600000,days:1,dynamic:true};
+    assert.equal((await call('reminder',reminder,cookie)).status,200);
+    const withTemplate=await (await call('dashboard',undefined,cookie)).json();
+    assert.equal(withTemplate.templates.length,1);
+    assert.equal(withTemplate.reminders[0].dynamic,1);
     assert.equal((await call('export?format=csv')).status,401);
     assert.match(await (await call('export?format=csv',undefined,cookie)).text(),/Tanggal WIB/);
     assert.equal(typeof (await (await call('health')).json()).heartbeat,'number');

@@ -1,3 +1,4 @@
+import { renderReminder } from './templates.mjs';
 const day = 86_400_000;
 export function fillQueue(db, now = Date.now()) {
   db.exec('BEGIN IMMEDIATE');
@@ -26,11 +27,11 @@ export function fillQueue(db, now = Date.now()) {
 export async function deliver(db, provider) {
   if (!provider.connected) return;
   const item = db.prepare(`
-    SELECT q.id, r.group_id, r.message FROM queue q JOIN reminders r ON r.id=q.reminder_id
+    SELECT q.id, q.due_at, r.group_id, r.message, EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM queue q JOIN reminders r ON r.id=q.reminder_id
     WHERE q.status='waiting' ORDER BY q.due_at LIMIT 1
   `).get();
   if (!item) return;
-  const group = db.prepare('SELECT active FROM groups WHERE id=?').get(item.group_id);
+  const group = db.prepare('SELECT active,name FROM groups WHERE id=?').get(item.group_id);
   if (!group?.active) {
     db.prepare("UPDATE queue SET status='cancelled' WHERE id=? AND status='waiting'").run(item.id);
     return;
@@ -39,7 +40,8 @@ export async function deliver(db, provider) {
   if (!claim.changes) return;
   let status = 'sent';
   try {
-    await provider.send(item.group_id, item.message);
+    const message=item.dynamic?renderReminder(item.message,{name:group.name,time:item.due_at}):item.message;
+    await provider.send(item.group_id,message);
   } catch {
     status = 'uncertain';
   }

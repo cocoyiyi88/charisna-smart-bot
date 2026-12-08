@@ -18,3 +18,9 @@ Lingkungan Windows 10 Pro 19045, Intel Core i7-4700MQ, RAM sekitar 15,7 GiB, Nod
 - Uji integrasi HTTP juga dijalankan pada executable Electron x64 yang belum dibungkus installer.
 - Registrasi Task Scheduler diuji dengan WhatIf. Belum ada perubahan startup, pengujian setelah reboot, pemasangan installer di atas versi lama, pengukuran stabilitas 24 jam atau pengujian LAN/Tailscale dari perangkat fisik.
 - Rangkaian terakhir menjalankan 7 uji otomatis lulus, termasuk antrean offline yang diteruskan sekali setelah database dibuka kembali dan provider tersambung.
+
+## Pratinjau operasional terbaru
+
+Sebelas uji otomatis lulus. Uji tambahan mengekstrak payload dari installer NSIS lama dan baru, lalu menjalankan keduanya secara bergantian dengan satu database terisolasi. Akun fixture dapat login dengan kata sandi aslinya. Grup tetap tersedia, skema berpindah ke versi 2, dashboard merujuk ke folder yang sama, dan provider nyata tetap dijeda. Uji ini tidak mengeksekusi tahap instalasi NSIS atau menyentuh database produksi.
+
+Worker dari paket terbaru lulus uji HTTP. Packaging menghasilkan installer dan portable unsigned. Audit produksi melaporkan nol temuan dan audit penuh masih mencatat 11 paket tooling bertingkat sedang. Uji startup pada reboot, akses perangkat fisik, dan soak 24 jam masih tertunda.

@@ -10,3 +10,9 @@
 - Worker watchdog, heartbeat dan rotasi pada restart.
 - Homestay, izin per grup, pengingat follow-up, rekap dan pengecualian.
 - Mode mock terpisah dari data produksi, HTTPS privat opsional, backup harian dan export tugas.
+
+## Pratinjau operasional
+- Template pengingat dengan variabel WIB yang diproses bila diaktifkan.
+- Kalender pengingat aktif dengan filter grup dan rentang 1, 7 atau 30 hari.
+- Pengukuran CPU dan RAM proses worker.
+- Skema SQLite 2 aditif dengan snapshot sebelum migrasi.
