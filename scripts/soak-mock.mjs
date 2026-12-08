@@ -7,6 +7,8 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
+import { performance } from 'node:perf_hooks';
+import { readSoakDashboard } from './soak-session.mjs';
 
 const duration=Number(process.env.CHARISNA_SOAK_SECONDS || 86400);
 if (!Number.isInteger(duration) || duration<12 || duration>86400) throw new Error('Durasi harus 12–86400 detik.');
@@ -28,8 +30,7 @@ let stopping=false;
 let interrupted=false;
 process.once('SIGINT',()=>{stopping=true;interrupted=true;});
 process.once('SIGTERM',()=>{stopping=true;interrupted=true;});
-const began=Date.now();
-console.log(JSON.stringify({data,samples,hours:duration/3600,port,mode:'mock',watchdog:watchdog.pid}));
+console.log(JSON.stringify({data,samples,hours:duration/3600,port,mode:'mock',watchdog:watchdog.pid,runner:process.pid}));
 let token;
 const password=randomBytes(20).toString('hex');
 async function call(endpoint,body) {
@@ -38,7 +39,7 @@ async function call(endpoint,body) {
     headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{cookie:token}:{})},
     body:body?JSON.stringify(body):undefined
   });
-  if (!response.ok) throw new Error(endpoint+' HTTP '+response.status);
+  if (!response.ok) throw Object.assign(new Error(endpoint+' HTTP '+response.status),{status:response.status});
   const cookie=response.headers.get('set-cookie');
   if (cookie) token=cookie.split(';')[0];
   return response.json();
@@ -51,11 +52,10 @@ async function ready() {
   }
   throw new Error('Worker mock tidak siap.');
 }
-async function connect() {
+async function login() {
   if (watchdog.exitCode!==null) throw new Error('Watchdog berhenti.');
   token=undefined;
   await call('login',{password});
-  await call('connect',{acknowledge:true});
 }
 async function bytes(filename) {return (await stat(join(data,filename)).catch(()=>null))?.size ?? 0;}
 const all=[];
@@ -75,33 +75,45 @@ try {
       insert.run('Mock soak '+elapsed,start+elapsed);
     }
   } finally {db.close();}
-  const until=Date.now()+duration*1000;
-  while (!stopping && Date.now()<until) {
+  const started=Date.now();
+  const began=performance.now();
+  const until=began+duration*1000;
+  while (!stopping && performance.now()<until) {
     let sample;
     try {
       const health=await call('health');
-      if (!pids.has(health.pid)) {pids.add(health.pid);await connect();}
-      const dashboard=await call('dashboard');
+      const restarted=!pids.has(health.pid);
+      pids.add(health.pid);
+      const dashboard=await readSoakDashboard(()=>call('dashboard'),login);
       if (!dashboard.mock) throw new Error('Profil bukan mock.');
+      if (restarted || dashboard.whatsapp==='disconnected') await call('connect',{acknowledge:true});
       const db=new DatabaseSync(join(data,'charisna.sqlite'),{readOnly:true});
       try {
         const counts=db.prepare(`SELECT count(*) FILTER(WHERE status='sent') AS sent,
           count(*) FILTER(WHERE status='missed') AS missed,
+          count(*) AS queuedOccurrences,
+          count(*) FILTER(WHERE status='waiting') AS waiting,
+          count(*) FILTER(WHERE status='sending') AS sending,
+          count(*) FILTER(WHERE status='uncertain') AS uncertain,
           count(*)-count(DISTINCT reminder_id||'/'||due_at) AS duplicateOccurrences FROM queue`).get();
         sample={time:Date.now(),pid:health.pid,uptime:dashboard.stats.uptime,rss:dashboard.stats.workerRss,cpu:dashboard.stats.cpu,
-          databaseBytes:(await bytes('charisna.sqlite'))+(await bytes('charisna.sqlite-wal')),logBytes:await bytes('worker.log'),...counts};
+          disk:dashboard.stats.storage,
+          databaseBytes:(await bytes('charisna.sqlite'))+(await bytes('charisna.sqlite-wal')),
+          logBytes:(await Promise.all(['worker.log','worker.log.1','worker.log.2','worker.log.3'].map(bytes))).reduce((a,b)=>a+b,0),
+          ...counts};
       } finally {db.close();}
     } catch(error) {sample={time:Date.now(),unavailable:true,error:error.message};}
     all.push(sample);
     await appendFile(samples,JSON.stringify(sample)+'\n');
-    await delay(Math.min(sampleMs,Math.max(0,until-Date.now())));
+    await delay(Math.min(sampleMs,Math.max(0,until-performance.now())));
   }
   const tested=all.filter(item=>!item.unavailable);
   const summarize=key=>{
     const values=tested.map(item=>item[key]).filter(Number.isFinite);
     return values.length?{min:Math.min(...values),mean:values.reduce((sum,value)=>sum+value,0)/values.length,max:Math.max(...values)}:null;
   };
-  const output={complete:!interrupted && Date.now()>=until,requestedSeconds:duration,elapsedSeconds:(Date.now()-began)/1000,
+  const output={complete:!interrupted && performance.now()>=until,requestedSeconds:duration,started,
+    elapsedSeconds:(performance.now()-began)/1000,
     samples:tested.length,unavailableSamples:all.length-tested.length,restarts:Math.max(0,pids.size-1),
     rss:summarize('rss'),cpu:summarize('cpu'),first:tested[0],last:tested.at(-1)};
   await writeFile(join(data,'summary.json'),JSON.stringify(output,null,2));

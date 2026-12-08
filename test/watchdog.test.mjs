@@ -35,14 +35,34 @@ test('watchdog recovers after a worker crash with the same SQLite setup', {timeo
       body:JSON.stringify({name:'Owner Test',password:'test-watchdog-1234'})
     });
     assert.equal(response.status,200);
+    const duplicate=spawn(process.execPath,['server/index.mjs'],{env:processEnv,stdio:'ignore'});
+    const [duplicateCode]=await once(duplicate,'exit');
+    assert.equal(duplicateCode,73);
+    assert.equal(await awaitWorker(),worker);
     process.kill(worker);
     worker=await awaitWorker(worker);
     const state=await (await fetch(origin+'/api/session')).json();
     assert.equal(state.setup,false);
+    const login=await fetch(origin+'/api/login',{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({password:'test-watchdog-1234'})
+    });
+    assert.equal(login.status,200);
+    const exit=once(watchdog,'exit');
+    const maintenance=await fetch(origin+'/api/system/maintenance',{
+      method:'POST',headers:{'Content-Type':'application/json',Cookie:login.headers.get('set-cookie').split(';')[0]},
+      body:JSON.stringify({confirm:'HENTIKAN',password:'test-watchdog-1234'})
+    });
+    assert.equal(maintenance.status,200);
+    assert.equal((await exit)[0],0);
+    await assert.rejects(fetch(origin+'/api/health',{signal:AbortSignal.timeout(1000)}));
+    worker=undefined;
   } finally {
-    const exited=once(watchdog,'exit');
-    watchdog.kill();
-    await exited;
+    if (watchdog.exitCode===null && watchdog.signalCode===null) {
+      const exited=once(watchdog,'exit');
+      watchdog.kill();
+      await exited;
+    }
     if (worker) {try {process.kill(worker);} catch {}}
     await rm(folder,{force:true,recursive:true,maxRetries:5,retryDelay:100});
   }

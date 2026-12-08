@@ -39,3 +39,13 @@ Lint, typecheck, build dan 21 uji otomatis lulus pada Windows. Audit npm untuk d
 - Uji HTTPS pada alamat LAN laptop sendiri memakai sertifikat fixture yang dipercaya klien uji. Autentikasi, cookie Secure, Origin, penolakan setup dan pemeliharaan jarak jauh lulus. Perangkat fisik dan Tailscale belum diuji.
 
 Upgrade payload NSIS dari beta.2 ke kandidat RC.1 lulus pada direktori terisolasi, termasuk login fixture, grup, jadwal, sesi fixture dan migrasi schema 4. Smoke HTTP dari executable Electron yang dikemas lulus. Installer dan portable unsigned dikeluarkan pada release/rc.1-candidate, sesuai SHA256SUMS.txt. Commit paket tercatat pada VERIFIED-COMMIT.txt. Audit penuh masih melaporkan 11 temuan sedang di tooling build dan tidak menemukan temuan tinggi atau kritis.
+
+## Finalisasi RC — verifikasi soak
+
+Run pertama dihentikan sebagai tindakan terencana setelah menemukan keterbatasan pencatat. Bukti parsial adalah 9 sampel selama 480,154 detik, satu PID worker, uptime terakhir 482,580 detik, 1 pesan mock terkirim, dan 0 kejadian ganda atau terlewat pada sampel. RSS berkisar 74.604.544–76.828.672 byte dengan rata-rata 75.879.765 byte. Sampel CPU non-null pada run tersebut bernilai 0% per inti. Ukuran SQLite beserta WAL naik dari 403.768 menjadi 440.848 byte dan log aktif tetap 43 byte. Run pertama tidak mengukur kapasitas disk dan tidak menghasilkan ringkasan 24 jam.
+
+Akar masalah pencatat adalah sesi dashboard yang berlaku delapan jam, sedangkan autentikasi ulang sebelumnya hanya dipicu bila PID worker berubah. Pencatat sekarang login ulang satu kali ketika pembacaan dashboard menerima HTTP 401, tanpa menyambungkan ulang provider jika worker tidak berganti. Timer durasi memakai waktu monoton. Sampel menambah kapasitas disk, total log aktif dan rotasi, status antrean, serta PID. Restart teramati dari pergantian PID. Penyebab crash perlu dikorelasikan dengan log proses atau log Windows; angka restart bukan hitungan crash yang terverifikasi.
+
+Uji singkat pencatat hasil perbaikan berdurasi 14,029 detik, mengirim 3 pesan mock, dengan 0 sampel gagal, restart, duplikasi antrean dan jadwal terlewat. Uji regresi mencakup HTTP 401 lalu login, kegagalan non-401, dan batas satu percobaan login ulang. Run baru 24 jam dimulai dari folder fixture terpisah; lokasi samples.jsonl dicatat di release/rc-soak-retry/stdout.log. Ringkasan belum tersedia pada saat pencatatan dokumen ini.
+
+Pengujian ulang paket memakai biner kandidat RC yang sudah ada. Checksum kedua executable, smoke HTTP, upgrade beta.2 di sandbox dan HTTPS LAN satu host lulus. Uji watchdog juga memverifikasi worker duplikat ditolak, akun fixture bertahan setelah crash dan worker tidak hidup kembali setelah penghentian pemeliharaan.

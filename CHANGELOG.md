@@ -29,3 +29,8 @@
 - Foto WhatsApp dari anggota terdaftar memakai caption !foto, hanya untuk tugas hari WIB yang sudah ada, dan hanya JPEG/PNG maksimum 2 MiB. Duplikat pesan tidak membuat foto baru. Retensi foto bersifat opsional.
 - Lampiran JPEG, PNG, dan PDF pada pengingat, kalender bulanan sesuai batas WIB, penggunaan disk, dan pilihan jeda modul Homestay.
 - Pembaruan manual membuka GitHub Releases private pada browser resmi. Pemeliharaan lokal membuat backup dan menghentikan worker beserta watchdog melalui permintaan Owner.
+
+## Finalisasi RC.1
+- Perbaiki autentikasi pencatat soak setelah sesi dashboard kedaluwarsa.
+- Tambah bukti penolakan worker duplikat dan penghentian terencana pada uji watchdog.
+- Jalankan ulang soak mock. Tag RC masih ditahan.
