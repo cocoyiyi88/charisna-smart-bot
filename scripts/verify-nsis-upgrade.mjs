@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import {spawn,spawnSync} from 'node:child_process';
 import {once} from 'node:events';
-import {mkdir,mkdtemp,rm} from 'node:fs/promises';
+import {mkdir,mkdtemp,rm,readFile,writeFile} from 'node:fs/promises';
 import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
@@ -44,8 +44,15 @@ try {
   });
   const file=join(data,'charisna.sqlite');
   const store=new DatabaseSync(file);
-  try {store.exec("INSERT INTO groups VALUES ('upgrade-test@g.us','Grup Uji Upgrade',1)");}
+  const nextSend=Date.now()+3600000;
+  try {
+    store.exec("INSERT INTO groups VALUES ('upgrade-test@g.us','Grup Uji Upgrade',1)");
+    store.prepare("INSERT INTO reminders(title,group_id,message,next_at,repeat_days,active) VALUES ('Pengingat lama','upgrade-test@g.us','Fixture',?,1,1)").run(nextSend);
+  }
   finally {store.close();}
+  await mkdir(join(data,'whatsapp'));
+  const fixtureSession=join(data,'whatsapp','creds.json');
+  await writeFile(fixtureSession,'{"fixture":"not-a-real-session"}');
   await run(extract(next,'new'),async()=>{
     const session=await (await fetch(origin+'/api/session')).json();
     assert.equal(session.mode,'production');
@@ -55,10 +62,13 @@ try {
     const cookie=login.headers.get('set-cookie').split(';')[0];
     const result=await (await fetch(origin+'/api/dashboard',{headers:{cookie}})).json();
     assert.equal(result.groups[0].id,'upgrade-test@g.us');
+    assert.equal(result.reminders[0].next_at,nextSend);
+    assert.equal(result.reminders[0].active,1);
     assert.equal(result.diagnostics.database,file);
     assert.equal(result.diagnostics.schema,3);
     assert.equal(result.diagnostics.provider,'disabled');
     assert.equal((await fetch(origin)).status,200);
   });
-  console.log('NSIS payload upgrade passed: original login, group, schema 3, same directory, provider paused.');
+  assert.equal(await readFile(fixtureSession,'utf8'),'{"fixture":"not-a-real-session"}');
+  console.log('NSIS payload upgrade passed: original login, group, reminder, fixture session, schema 3, provider paused.');
 } finally {await rm(sandbox,{recursive:true,force:true,maxRetries:8,retryDelay:300});}

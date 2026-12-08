@@ -15,3 +15,11 @@ Untuk build pratinjau terbaru, gunakan folder release/operational-preview. Paket
 - CI tag: https://github.com/cocoyiyi88/charisna-smart-bot/actions/runs/48046210452
 - Aset unsigned dibangun dari tag dan diverifikasi sebelum diunggah. Workflow packaging mematikan publikasi implisit agar token pribadi tidak diperlukan pada runner.
 - Kelanjutan develop menambahkan riwayat backup dan verifikasi SQLite pada halaman Sistem. Pengujian UI pada 375 px lulus. Restore produksi masih mengikuti prosedur offline.
+
+## Pemeriksaan update manual
+
+Ambil kedua executable dan SHA256SUMS.txt dari pre-release private yang sama. Dari source pada tag tersebut, jalankan:
+
+    & ./scripts/Verify-ReleaseAssets.ps1 -Directory 'C:\folder\rilis'
+
+Skrip memeriksa kedua digest tanpa mengeksekusi paket. Jika hasilnya cocok, buat backup di halaman Sistem, catat skema, dan hentikan worker lama sebelum memasang update. Cocokkan akun serta grup setelah membuka aplikasi. Panduan rollback ada di [pemulihan data](data-recovery.md). Workflow packaging tersedia lewat dispatch manual agar pemberian tag pada build yang sudah lolos uji lokal tidak mengulang packaging di GitHub.
