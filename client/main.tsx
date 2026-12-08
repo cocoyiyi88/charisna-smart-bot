@@ -10,6 +10,7 @@ type Group = {id:string; name:string; active:number};
 type Reminder = {id:number; title:string; group_id:string; group_name:string; message:string; next_at:number; repeat_days:number; dynamic:number; active:number};
 type Dashboard = {
   templates:Template[];
+  backupCatalog:{created:number;filename:string}[];
   diagnostics:{mode:string;provider:string;data:string;database:string;schema:number};
   mock:boolean; homestay:{group_id:string;name:string;paused:number}[]; tasks:{group_id:string;name:string;day:string;title:string;status:string;checklist:string}[]; holidays:{group_id:string;day:string}[]; network?:{url:string;qr:string};
   whatsapp:string; qr:string|null; lastConnected:number|null; groups:Group[]; reminders:Reminder[];
@@ -148,7 +149,7 @@ function App() {
         {data.queue.length ? <ul className="rows">{data.queue.map(q=><li key={q.id}><div><strong>{q.title}</strong><span>{q.group_name} · {time.format(q.due_at)} WIB</span></div><span className="status">{queueStatus[q.status]}</span></li>)}</ul>:<p className="empty">Belum ada pengiriman tercatat.</p>}</section>
       <section className="panel"><h2>Aktivitas</h2><ul className="rows">{data.audit.map(a=><li key={a.id}><div><strong>{a.action}</strong><span>{time.format(a.time)} WIB</span></div></li>)}</ul></section></div>}
       {page==='Sistem' && <section className="panel narrow"><h2>Server lokal</h2><dl><div><dt>Uptime bot</dt><dd>{Math.floor(data.stats.uptime/60)} menit</dd></div><div><dt>RAM laptop</dt><dd>{(data.stats.ram/1073741824).toFixed(1)} / {(data.stats.totalRam/1073741824).toFixed(1)} GiB</dd></div><div><dt>RAM worker</dt><dd>{Math.round(data.stats.workerRss/1048576)} MiB</dd></div><div><dt>CPU worker</dt><dd>{data.stats.cpu===null?'Mengukur…':data.stats.cpu.toFixed(1)+'% dari satu inti'}</dd></div><div><dt>Database</dt><dd>SQLite · skema {data.diagnostics.schema}</dd></div><div><dt>Folder data</dt><dd>{data.diagnostics.data}</dd></div><div><dt>File database</dt><dd>{data.diagnostics.database}</dd></div><div><dt>Heartbeat</dt><dd>{time.format(data.stats.heartbeat)} WIB</dd></div><div><dt>Backup terakhir</dt><dd>{data.stats.lastBackup?time.format(data.stats.lastBackup):'Belum tercatat'}</dd></div></dl>
-      {data.network && <div><h3>Akses perangkat lain</h3><p>{data.network.url}</p><img className="qr" src={data.network.qr} alt="Kode QR alamat dashboard"/></div>}<div className="row-actions"><a href="/api/export?format=csv" download>Export CSV</a><a href="/api/export?format=json" download>Export JSON</a></div><button className="primary" disabled={busy} onClick={()=>void mutate('backup',{},'Backup database dibuat.')}>Buat backup</button></section>}
+      {data.network && <div><h3>Akses perangkat lain</h3><p>{data.network.url}</p><img className="qr" src={data.network.qr} alt="Kode QR alamat dashboard"/></div>}<div className="row-actions"><a href="/api/export?format=csv" download>Export CSV</a><a href="/api/export?format=json" download>Export JSON</a></div><button className="primary" disabled={busy} onClick={()=>void mutate('backup',{},'Backup database dibuat.')}>Buat backup</button><BackupCatalog items={data.backupCatalog}/></section>}
       </>}
       </main>
     </div>
@@ -156,6 +157,30 @@ function App() {
       <ReminderForm key={editing?.id ?? 'new'} editing={editing} groups={activeGroups} templates={data?.templates ?? []} close={()=>dialog.current?.close()} done={async()=>{dialog.current?.close();setNotice('Pengingat disimpan nonaktif.');await refresh();navigate('Pengingat');}}/>
     </dialog>
   </div>;
+}
+function BackupCatalog({items}:{items:{created:number;filename:string}[]}) {
+  const [checked,setChecked]=useState<{created:number;integrity:string;schema?:number;bytes?:number}>();
+  const [error,setError]=useState('');
+  const [busy,setBusy]=useState(false);
+  async function verify(created:number) {
+    setBusy(true);setError('');setChecked(undefined);
+    try {setChecked(await request('backup/inspect',{created}));}
+    catch(e){setError((e as Error).message);}
+    finally{setBusy(false);}
+  }
+  return <section>
+    <h3>Riwayat backup</h3>
+    {!items.length && <p>Belum ada backup tercatat.</p>}
+    {error && <p role="alert">{error}</p>}
+    <ul className="rows">{items.map(item=><li key={item.created}>
+      <div><strong>{time.format(item.created)} WIB</strong><span>{item.filename}</span>
+        {checked?.created===item.created && <span role="status">{checked.integrity==='ok'?
+          'Integritas SQLite lulus · skema '+checked.schema+' · '+Number(checked.bytes).toLocaleString('id-ID')+' byte':
+          checked.integrity==='missing'?'File backup tidak ditemukan.':'Pemeriksaan integritas gagal.'}</span>}
+      </div>
+      <button onClick={()=>void verify(item.created)} disabled={busy}>Periksa integritas</button>
+    </li>)}</ul>
+  </section>;
 }
 function GroupFilter({groups,value,change}:{groups:Group[];value:string;change:(value:string)=>void}) {
   return <label className="filter">Grup<select value={value} onChange={e=>change(e.target.value)}><option value="">Semua grup</option>{groups.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>;

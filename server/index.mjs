@@ -81,6 +81,7 @@ async function api(req,res,path,local) {
       diagnostics:{mode,provider:providerKind,data,database:join(data,'charisna.sqlite'),schema:SCHEMA_VERSION}, network:network ? await network.details() : null, mock:!!provider.mock, whatsapp:provider.status, lastConnected:provider.lastConnected,
       qr:provider.qr ? await QRCode.toDataURL(provider.qr) : null,
       groups:db.prepare('SELECT * FROM groups ORDER BY name').all(),
+      backupCatalog:backups.list(),
       templates:db.prepare('SELECT * FROM message_templates ORDER BY title').all(),
       reminders:db.prepare('SELECT r.*,g.name AS group_name,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM reminders r JOIN groups g ON g.id=r.group_id ORDER BY r.next_at').all(),
       queue:db.prepare('SELECT q.*,r.title,g.name AS group_name FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id ORDER BY q.due_at DESC LIMIT 100').all(),
@@ -186,6 +187,11 @@ async function api(req,res,path,local) {
       else db.prepare('INSERT OR IGNORE INTO homestay_holidays VALUES (?,?)').run(group,date);
       audit('Pengecualian Homestay diperbarui',group);
       break;
+    }
+    case '/api/backup/inspect': {
+      const result=backups.inspect(body.created);
+      if (!result) fail(404,'Backup tidak tercatat.');
+      return result;
     }
     case '/api/backup':
       await backups.run();

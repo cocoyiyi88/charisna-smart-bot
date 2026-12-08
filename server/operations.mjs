@@ -1,4 +1,4 @@
-import { backup } from 'node:sqlite';
+import { backup, DatabaseSync } from 'node:sqlite';
 import { existsSync, mkdirSync, renameSync, statSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -17,6 +17,25 @@ export function backupManager(db,directory) {
   const latest=()=>db.prepare('SELECT created FROM backup_history ORDER BY created DESC LIMIT 1').get()?.created;
   return {
     latest,
+    list() {
+      return db.prepare('SELECT created,filename FROM backup_history ORDER BY created DESC LIMIT 50').all();
+    },
+    inspect(created) {
+      if (!Number.isSafeInteger(created) || created<=0) return null;
+      const filename='charisna-'+created+'.sqlite';
+      if (!db.prepare('SELECT 1 FROM backup_history WHERE created=? AND filename=?').get(created,filename)) return null;
+      const path=join(folder,filename);
+      let snapshot;
+      try {
+        const bytes=statSync(path).size;
+        snapshot=new DatabaseSync(path,{readOnly:true});
+        const check=snapshot.prepare('PRAGMA quick_check').get().quick_check;
+        const schema=snapshot.prepare('PRAGMA user_version').get().user_version;
+        return {created,filename,bytes,schema,integrity:check==='ok'?'ok':'invalid'};
+      } catch (error) {
+        return {created,filename,integrity:error.code==='ENOENT'?'missing':'invalid'};
+      } finally {snapshot?.close();}
+    },
     run() {
       if (pending) return pending;
       const created=Date.now();
