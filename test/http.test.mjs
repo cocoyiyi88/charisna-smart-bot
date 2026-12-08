@@ -18,7 +18,8 @@ test('loopback setup, session, guarded API, and backup', async () => {
   const packaged=process.env.CHARISNA_PACKAGED;
   const archive=packaged ? join(dirname(resolve(packaged)),'resources','app.asar') : '';
   const child=spawn(packaged || process.execPath,[packaged ? join(archive,'server','index.mjs') : 'server/index.mjs'],{
-    env:{...process.env,CHARISNA_PORT:String(port),CHARISNA_DATA:dir,CHARISNA_MODE:'mock',CHARISNA_REAL_WHATSAPP:'0',...(packaged ? {ELECTRON_RUN_AS_NODE:'1',CHARISNA_WEB:join(archive,'dist')} : {})},
+    env:{...process.env,CHARISNA_PORT:String(port),CHARISNA_DATA:dir,CHARISNA_MODE:'mock',CHARISNA_REAL_WHATSAPP:'0',
+      CHARISNA_NETWORK_IP:'203.0.113.1',...(packaged ? {ELECTRON_RUN_AS_NODE:'1',CHARISNA_WEB:join(archive,'dist')} : {})},
     stdio:['ignore','pipe','pipe']
   });
   try {
@@ -44,6 +45,7 @@ test('loopback setup, session, guarded API, and backup', async () => {
     assert.deepEqual(snapshot.groups,[]);
     assert.equal(snapshot.whatsapp,'disconnected');
     assert.equal(snapshot.mock,true);
+    assert.match(snapshot.networkError,/HTTPS privat tidak aktif/);
     assert.equal((await call('connect',{acknowledge:true},cookie)).status,200);
     assert.equal((await call('sync',{},cookie)).status,200);
     assert.equal((await call('group',{id:'homestay-mock@g.us',active:true},cookie)).status,200);

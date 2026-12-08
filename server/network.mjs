@@ -1,8 +1,19 @@
 import { createServer } from 'node:https';
+import { createPrivateKey, X509Certificate } from 'node:crypto';
+import { isIP } from 'node:net';
 import { networkInterfaces } from 'node:os';
 import { readFileSync } from 'node:fs';
 import QRCode from 'qrcode';
 
+export function validateNetworkCertificate(cert,name,now=Date.now()) {
+  const from=Date.parse(cert.validFrom);
+  const until=Date.parse(cert.validTo);
+  if (!Number.isFinite(from) || !Number.isFinite(until) || now<from || now>=until) {
+    throw new Error('Sertifikat HTTPS di luar masa berlaku.');
+  }
+  const match=isIP(name)?cert.checkIP(name):cert.checkHost(name,{subject:'never',wildcards:false});
+  if (!match) throw new Error('Sertifikat HTTPS tidak mencakup nama atau IP dashboard.');
+}
 export function networkDashboard(env=process.env) {
   const bind=env.CHARISNA_NETWORK_IP;
   if (!bind) return null;
@@ -17,7 +28,10 @@ export function networkDashboard(env=process.env) {
   const name=env.CHARISNA_NETWORK_NAME || bind;
   if (!/^[\w.-]+$/.test(name)) throw new Error('Nama jaringan tidak valid.');
   const url='https://'+name+':'+port;
-  const tls={key:readFileSync(env.CHARISNA_TLS_KEY),cert:readFileSync(env.CHARISNA_TLS_CERT)};
+  const tls={key:readFileSync(env.CHARISNA_TLS_KEY),cert:readFileSync(env.CHARISNA_TLS_CERT),minVersion:'TLSv1.2'};
+  const certificate=new X509Certificate(tls.cert);
+  validateNetworkCertificate(certificate,name);
+  if (!certificate.checkPrivateKey(createPrivateKey(tls.key))) throw new Error('Kunci privat tidak cocok dengan sertifikat HTTPS.');
   let qr;
   return {
     url, bind,

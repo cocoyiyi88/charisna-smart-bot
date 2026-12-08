@@ -23,7 +23,12 @@ mkdirSync(data,{recursive:true});
 const root = resolve(process.env.CHARISNA_WEB || 'dist');
 const media = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml' };
 const sessions = sessionManager();
-const network=networkDashboard();
+let network, networkError;
+try {network=networkDashboard();}
+catch {
+  networkError='HTTPS privat tidak aktif. Periksa alamat, sertifikat dan kunci di konfigurasi server.';
+  console.error(networkError);
+}
 let networkServer;
 const provider = providerKind==='whatsapp' ? createWhatsApp(join(data,'whatsapp'),event=>restoring?null:routeCommand(db,event)) : providerKind==='mock' ? createMockWhatsApp() : {status:'disconnected',connected:false,stop(){}};
 let restoring=false;
@@ -118,7 +123,7 @@ async function api(req,res,path,local) {
   if (actor.role!=='owner') fail(403,'Fitur khusus Owner.');
   if (method==='GET' && path==='/api/dashboard') {
     return {
-      diagnostics:{mode,provider:providerKind,data,database:join(data,'charisna.sqlite'),schema:SCHEMA_VERSION}, network:network ? await network.details() : null, mock:!!provider.mock, whatsapp:provider.status, lastConnected:provider.lastConnected,
+      diagnostics:{mode,provider:providerKind,data,database:join(data,'charisna.sqlite'),schema:SCHEMA_VERSION}, network:network ? await network.details() : null, networkError, mock:!!provider.mock, whatsapp:provider.status, lastConnected:provider.lastConnected,
       qr:provider.qr ? await QRCode.toDataURL(provider.qr) : null,
       groups:db.prepare('SELECT * FROM groups ORDER BY name').all(),
       backupCatalog:backups.list(),

@@ -27,7 +27,7 @@ function extract(installer,name) {
 async function run(directory,operation) {
   const archive=join(directory,'resources','app.asar');
   const worker=spawn(join(directory,'Charisna Smart Bot.exe'),[join(archive,'server','index.mjs')],{
-    env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHARISNA_MODE:'production',CHARISNA_REAL_WHATSAPP:'0',CHARISNA_DATA:data,
+    env:{...process.env,ELECTRON_RUN_AS_NODE:'1',CHARISNA_MODE:'production',CHARISNA_REAL_WHATSAPP:'0',CHARISNA_NETWORK_IP:'',CHARISNA_DATA:data,
       CHARISNA_PORT:String(port),CHARISNA_WEB:join(archive,'dist')},stdio:['ignore','pipe','inherit']
   });
   try {

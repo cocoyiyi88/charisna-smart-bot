@@ -43,3 +43,7 @@ Sebelum memasang pembaruan, buat snapshot, tutup dashboard dan hentikan watchdog
 Foto diunggah dari detail tugas Homestay. Owner dan Operator grup dapat menambahkan JPEG/PNG sampai 2 MiB per foto, maksimal lima foto per tugas. Viewer hanya membaca tugas dan foto grup yang ditetapkan. Foto adalah dokumentasi, bukan penilaian kualitas pekerjaan. Foto tersimpan sebagai BLOB di SQLite dan ikut dalam backup skema 3.
 
 Pada installer Windows, buka menu tray lalu pilih Jalankan saat masuk Windows. Pengaturan berlaku setelah pengguna Windows login. Opsi tersedia untuk instalasi produksi dan memulai worker dengan dashboard tersembunyi. Untuk menghindari pengelola startup ganda, gunakan menu tray atau Task Scheduler manual sesuai kebutuhan. Pengujian reboot nyata masih memerlukan jadwal dan konfirmasi Owner.
+
+## Pengerjaan RC
+
+Develop menolak sertifikat HTTPS yang kedaluwarsa, belum berlaku, namanya tidak cocok dengan URL, atau kunci privatnya tidak cocok. Konfigurasi gagal menonaktifkan akses privat dan mempertahankan localhost. Gunakan sertifikat dengan SAN persis sesuai IP atau nama yang akan dibuka dari klien. Periksa firewall dan lakukan uji akses perangkat fisik sebelum menggunakan jaringan untuk operasi.

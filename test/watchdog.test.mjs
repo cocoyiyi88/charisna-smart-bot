@@ -14,7 +14,7 @@ test('watchdog recovers after a worker crash with the same SQLite setup', {timeo
   await once(reservation,'listening');
   const port=reservation.address().port;
   await new Promise(resolve=>reservation.close(resolve));
-  const processEnv={...process.env,CHARISNA_DATA:folder,CHARISNA_PORT:String(port),CHARISNA_MODE:'mock',CHARISNA_REAL_WHATSAPP:'0'};
+  const processEnv={...process.env,CHARISNA_DATA:folder,CHARISNA_PORT:String(port),CHARISNA_MODE:'mock',CHARISNA_REAL_WHATSAPP:'0',CHARISNA_NETWORK_IP:''};
   const watchdog=spawn(process.execPath,['server/watchdog.mjs'],{env:processEnv,stdio:'ignore'});
   const origin='http://127.0.0.1:'+port;
   let worker;
