@@ -28,6 +28,10 @@ export function Homestay({groups,modules,tasks,holidays,photos,upload,busy,mutat
     </section>
     <section className="panel"><h2>Aktifkan modul</h2>
       <p>Jadwal Senin dan Kamis untuk Kos Depan. Selasa dan Jumat untuk Kos Belakang.</p>
+      {!!modules.length && <ul className="rows">{modules.map(module=><li key={module.group_id}>
+        <span>{module.name} · {module.paused?'Dijeda':'Aktif'}</span>
+        <button disabled={busy} onClick={()=>void mutate('homestay/status',{group:module.group_id,paused:!module.paused},'Status modul diperbarui.')}>{module.paused?'Lanjutkan':'Jeda'}</button>
+      </li>)}</ul>}
       {groups.some(group=>group.active) ? <form onSubmit={event=>{
         event.preventDefault();
         void mutate('homestay',Object.fromEntries(new FormData(event.currentTarget)),'Modul Homestay diperbarui.');

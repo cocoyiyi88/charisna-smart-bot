@@ -47,3 +47,12 @@ Pada installer Windows, buka menu tray lalu pilih Jalankan saat masuk Windows. P
 ## Pengerjaan RC
 
 Develop menolak sertifikat HTTPS yang kedaluwarsa, belum berlaku, namanya tidak cocok dengan URL, atau kunci privatnya tidak cocok. Konfigurasi gagal menonaktifkan akses privat dan mempertahankan localhost. Gunakan sertifikat dengan SAN persis sesuai IP atau nama yang akan dibuka dari klien. Periksa firewall dan lakukan uji akses perangkat fisik sebelum menggunakan jaringan untuk operasi.
+
+## Kandidat RC.1
+
+- Owner memberi izin Administrator lewat halaman Akun. Pilih grup aktif dan izin modul. Izin tulis mencakup baca. Delegasi Homestay mengatur akses foto. Delegasi Pengingat mengatur tampilan serta perubahan status pengingat. Owner tetap memegang pengaturan akun, koneksi, backup, dan pemulihan.
+- Untuk foto WhatsApp, kirim JPEG/PNG maksimal 2 MiB dengan caption !foto dari anggota Homestay terdaftar, pada hari dan grup tugas yang sudah tersedia. Foto tidak mendapat balasan otomatis. Penerimaan hanya diproses untuk pesan baru pada hari WIB yang sama. Pengujian WhatsApp nyata memerlukan sesi yang disetujui.
+- Atur CHARISNA_PHOTO_RETENTION_DAYS antara 30 dan 3650 untuk menghapus foto operasional yang melewati batas setelah backup harian berikutnya. Jika kosong, retensi otomatis tidak berjalan. Snapshot lama tetap memuat foto yang ada saat snapshot dibuat.
+- Untuk update, buka Sistem → Periksa rilis GitHub. Tag tanpa akhiran adalah Stable, tag beta adalah Beta, dan tag rc adalah RC. Periksa aset di repository private serta checksum. Dari laptop server pilih Backup dan hentikan worker, masukkan ulang kata sandi Owner, lalu keluar dari dashboard sebelum memasang installer manual. Watchdog tidak akan memulai ulang setelah penghentian terencana.
+- Panduan [pemulihan](data-recovery.md) berlaku juga pada schema 4. Rollback ke beta.2 memakai snapshot schema 3 sebelum upgrade. Simpan backup schema 4 terlebih dahulu dan uji pemulihan pada direktori terisolasi.
+- Uji 24 jam dapat dijalankan dengan node scripts/soak-mock.mjs. Skrip mencatat sampel JSONL dan laporan akhir di direktori temp terpisah. Proses harus tetap hidup selama durasi. Angka duplikasi pada laporan mengukur baris kejadian antrean, sedangkan uji unit mengukur panggilan kirim mock.

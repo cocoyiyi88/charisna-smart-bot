@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { openStore } from '../server/store.mjs';
-import {addTaskPhoto} from '../server/task-photos.mjs';
+import {addTaskPhoto,pruneTaskPhotos} from '../server/task-photos.mjs';
 
 test('photo metadata stays attached to the target group and file type is verified',()=>{
   const db=openStore(':memory:');
@@ -18,5 +18,9 @@ test('photo metadata stays attached to the target group and file type is verifie
     assert.throws(()=>addTaskPhoto(db,{...source,mime:'image/svg+xml'}),{status:400});
     for (let i=0;i<4;i++) addTaskPhoto(db,source);
     assert.throws(()=>addTaskPhoto(db,source),{status:409});
+    const now=Date.now();
+    db.prepare('UPDATE homestay_photos SET created=? WHERE id=?').run(now-90*86400000,id);
+    assert.equal(pruneTaskPhotos(db,0,now),0);
+    assert.equal(pruneTaskPhotos(db,30,now),1);
   } finally {db.close();}
 });

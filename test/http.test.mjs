@@ -76,6 +76,8 @@ test('loopback setup, session, guarded API, and backup', async () => {
     assert.equal(recovered.groups.find(group=>group.id===settings.group).active,1);
     assert.equal(recovered.homestay[0].paused,1);
     assert.equal(recovered.reminders[0].active,0);
+    assert.equal((await call('homestay/status',{group:settings.group,paused:false},cookie)).status,200);
+    assert.equal((await (await call('dashboard',undefined,cookie)).json()).homestay[0].paused,0);
     const backupNames=(await readdir(join(dir,'backups'))).filter(name=>name.endsWith('.sqlite')).sort();
     const restored=join(dir,'restored.sqlite');
     await copyFile(join(dir,'backups',backupNames.at(-1)),restored);
@@ -114,12 +116,30 @@ test('loopback setup, session, guarded API, and backup', async () => {
     assert.equal((await call(imagePath,undefined,staffCookie)).headers.get('content-type'),'image/png');
     assert.equal((await call('account/status',{username:account.username,enabled:false},cookie)).status,200);
     assert.equal((await call('workspace',undefined,staffCookie)).status,401);
+    assert.equal((await call('account/grants',{username:operator.username,groups:[settings.group],permissions:['reminders.write']},cookie)).status,200);
+    assert.equal((await call('workspace',undefined,operatorCookie)).status,401);
+    const delegated=await call('login',{username:operator.username,password:operator.password});
+    assert.equal(delegated.status,200);
+    const delegatedCookie=delegated.headers.get('set-cookie').split(';')[0];
+    const delegatedWorkspace=await (await call('workspace',undefined,delegatedCookie)).json();
+    assert.equal(delegatedWorkspace.reminders[0].canEdit,true);
+    assert.equal(delegatedWorkspace.tasks.length,0);
+    assert.equal((await call('workspace/reminder/status',{id:recovered.reminders[0].id,active:true},delegatedCookie)).status,200);
+    assert.equal((await call('homestay/status',{group:settings.group,paused:true},delegatedCookie)).status,403);
     assert.equal((await call('logout',{},cookie)).status,200);
     assert.equal((await call('dashboard',undefined,cookie)).status,401);
     assert.equal((await call('login',{password:'wrong-password'})).status,401);
     const login=await call('login',{password:'test-password-unique'});
     assert.equal(login.status,200);
     assert.match(login.headers.get('set-cookie'),/HttpOnly; SameSite=Strict/);
+    const stopCookie=login.headers.get('set-cookie').split(';')[0];
+    assert.equal((await call('system/maintenance',{confirm:'HENTIKAN',password:'test-password-unique'})).status,401);
+    const stopped=once(child,'exit');
+    const maintenance=await call('system/maintenance',{confirm:'HENTIKAN',password:'test-password-unique'},stopCookie);
+    assert.equal(maintenance.status,200);
+    const {backup}=await maintenance.json();
+    assert.equal((await stopped)[0],75);
+    assert.ok((await readdir(join(dir,'backups'))).includes('charisna-'+backup+'.sqlite'));
   } finally {
     if (child.exitCode===null) {const stopped=once(child,'exit');child.kill();await stopped;}
     await rm(dir,{recursive:true,force:true});

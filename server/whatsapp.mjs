@@ -1,5 +1,8 @@
-export function createWhatsApp(directory, handleCommand) {
+import { photoLimit } from './whatsapp-photos.mjs';
+
+export function createWhatsApp(directory, handleCommand, handlePhoto) {
   let socket, timer, retries = 0, generation = 0;
+  let downloading=0;
   const provider = {
     status: 'disconnected',
     qr: null,
@@ -10,7 +13,7 @@ export function createWhatsApp(directory, handleCommand) {
       this.status = 'connecting';
       const attempt = ++generation;
       try {
-        const { default: makeSocket, useMultiFileAuthState, DisconnectReason } = await import('@whiskeysockets/baileys');
+        const { default: makeSocket, useMultiFileAuthState, DisconnectReason, downloadContentFromMessage } = await import('@whiskeysockets/baileys');
         const { state, saveCreds } = await useMultiFileAuthState(directory);
         if (attempt !== generation) return;
         const silent = { level:'silent', trace(){}, debug(){}, info(){}, warn(){}, error(){}, fatal(){}, child(){return this;} };
@@ -21,6 +24,26 @@ export function createWhatsApp(directory, handleCommand) {
           for (const message of messages) {
             const key=message.key;
             if (!key.remoteJid?.endsWith('@g.us') || !key.participant || key.fromMe) continue;
+            const image=message.message?.imageMessage;
+            if (image && handlePhoto) {
+              if (downloading>=2 || Number(image.fileLength || 0)>photoLimit) continue;
+              downloading++;
+              const event={id:key.id,group:key.remoteJid,sender:key.participant,caption:image.caption,mime:image.mimetype,
+                sentAt:Number(message.messageTimestamp)*1000};
+              void handlePhoto(event,async()=>{
+                if (current!==socket) return null;
+                const stream=await downloadContentFromMessage(image,'image',{options:{signal:AbortSignal.timeout(12000)}});
+                const chunks=[];
+                let bytes=0;
+                for await (const chunk of stream) {
+                  bytes+=chunk.length;
+                  if (bytes>photoLimit || current!==socket) return null;
+                  chunks.push(chunk);
+                }
+                return Buffer.concat(chunks,bytes);
+              }).catch(()=>{}).finally(()=>{downloading--;});
+              continue;
+            }
             const text=message.message?.conversation || message.message?.extendedTextMessage?.text || '';
             try {
               const answer=handleCommand({id:key.id,group:key.remoteJid,sender:key.participant,text,fromMe:key.fromMe});
@@ -72,9 +95,14 @@ export function createWhatsApp(directory, handleCommand) {
         id:group.id, name:group.subject || group.id
       }));
     },
-    async send(id,text) {
+    async send(id,text,attachment) {
       if (!this.connected) throw new Error('WhatsApp terputus.');
-      await socket.sendMessage(id,{text});
+      if (!attachment) await socket.sendMessage(id,{text});
+      else if (attachment.mime==='application/pdf') {
+        await socket.sendMessage(id,{document:Buffer.from(attachment.content),mimetype:attachment.mime,fileName:attachment.name,caption:text});
+      } else {
+        await socket.sendMessage(id,{image:Buffer.from(attachment.content),mimetype:attachment.mime,caption:text});
+      }
     }
   };
   return provider;

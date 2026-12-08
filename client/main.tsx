@@ -3,13 +3,14 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
 import { Calendar } from './calendar';
+import { fileBase64 } from './file-reader';
 import { Templates, type Template } from './templates';
 import { Homestay } from './homestay';
 import { Accounts, type Account } from './accounts';
 import { TaskPhotos, type Photo, type Task } from './task-photos';
 
 type Group = {id:string; name:string; active:number};
-type Reminder = {id:number; title:string; group_id:string; group_name:string; message:string; next_at:number; repeat_days:number; dynamic:number; active:number};
+type Reminder = {id:number; title:string; group_id:string; group_name:string; message:string; attachmentName?:string|null; next_at:number; repeat_days:number; dynamic:number; active:number};
 type Dashboard = {
   templates:Template[];
   backupCatalog:{created:number;filename:string}[];
@@ -19,9 +20,9 @@ type Dashboard = {
   whatsapp:string; qr:string|null; lastConnected:number|null; groups:Group[]; reminders:Reminder[];
   queue:{id:number; title:string; due_at:number; group_name:string; status:string}[];
   audit:{id:number; time:number; action:string; target:string}[];
-  stats:{uptime:number; ram:number; totalRam:number; lastBackup?:number; heartbeat:number; cpu:number|null; workerRss:number};
+  stats:{uptime:number; ram:number; totalRam:number; lastBackup?:number; heartbeat:number; cpu:number|null; storage:{free:number;total:number}|null; workerRss:number};
 };
-type Session = {mode:string;setup:boolean; signedIn:boolean; name:string|null;role?:'owner'|'operator'|'viewer'};
+type Session = {mode:string;setup:boolean; signedIn:boolean; name:string|null;role?:'owner'|'operator'|'viewer'|'administrator'};
 const connection:Record<string,string> = {connected:'Terhubung', disconnected:'Terputus', connecting:'Menghubungkan', reconnecting:'Menyambungkan ulang', qr:'Pindai QR', authentication:'Perlu login ulang', error:'Gangguan'};
 const queueStatus:Record<string,string> = {waiting:'Dalam antrean', sending:'Mengirim', sent:'Terkirim', uncertain:'Perlu diperiksa', missed:'Terlewat', cancelled:'Dibatalkan'};
 const time = new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
@@ -157,8 +158,8 @@ function App() {
       {page==='Riwayat' && <div className="overview"><section className="panel"><h2>Pengiriman</h2>
         {data.queue.length ? <ul className="rows">{data.queue.map(q=><li key={q.id}><div><strong>{q.title}</strong><span>{q.group_name} · {time.format(q.due_at)} WIB</span></div><span className="status">{queueStatus[q.status]}</span></li>)}</ul>:<p className="empty">Belum ada pengiriman tercatat.</p>}</section>
       <section className="panel"><h2>Aktivitas</h2><ul className="rows">{data.audit.map(a=><li key={a.id}><div><strong>{a.action}</strong><span>{time.format(a.time)} WIB</span></div></li>)}</ul></section></div>}
-      {page==='Sistem' && <section className="panel narrow"><h2>Server lokal</h2><dl><div><dt>Uptime bot</dt><dd>{Math.floor(data.stats.uptime/60)} menit</dd></div><div><dt>RAM laptop</dt><dd>{(data.stats.ram/1073741824).toFixed(1)} / {(data.stats.totalRam/1073741824).toFixed(1)} GiB</dd></div><div><dt>RAM worker</dt><dd>{Math.round(data.stats.workerRss/1048576)} MiB</dd></div><div><dt>CPU worker</dt><dd>{data.stats.cpu===null?'Mengukur…':data.stats.cpu.toFixed(1)+'% dari satu inti'}</dd></div><div><dt>Database</dt><dd>SQLite · skema {data.diagnostics.schema}</dd></div><div><dt>Folder data</dt><dd>{data.diagnostics.data}</dd></div><div><dt>File database</dt><dd>{data.diagnostics.database}</dd></div><div><dt>Heartbeat</dt><dd>{time.format(data.stats.heartbeat)} WIB</dd></div><div><dt>Backup terakhir</dt><dd>{data.stats.lastBackup?time.format(data.stats.lastBackup):'Belum tercatat'}</dd></div></dl>
-      {data.networkError && <p role="status">{data.networkError}</p>}{data.network && <div><h3>Akses perangkat lain</h3><p>{data.network.url}</p><img className="qr" src={data.network.qr} alt="Kode QR alamat dashboard"/></div>}<div className="row-actions"><a href="/api/export?format=csv" download>Export CSV</a><a href="/api/export?format=json" download>Export JSON</a></div><button className="primary" disabled={busy} onClick={()=>void mutate('backup',{},'Backup database dibuat.')}>Buat backup</button><BackupCatalog items={data.backupCatalog} refreshed={refresh}/></section>}
+      {page==='Sistem' && <section className="panel narrow"><h2>Server lokal</h2><p>Versi v{version} · <a href="https://github.com/cocoyiyi88/charisna-smart-bot/releases" target="_blank" rel="noreferrer">Periksa rilis GitHub</a></p><dl><div><dt>Uptime bot</dt><dd>{Math.floor(data.stats.uptime/60)} menit</dd></div><div><dt>RAM laptop</dt><dd>{(data.stats.ram/1073741824).toFixed(1)} / {(data.stats.totalRam/1073741824).toFixed(1)} GiB</dd></div><div><dt>RAM worker</dt><dd>{Math.round(data.stats.workerRss/1048576)} MiB</dd></div><div><dt>CPU worker</dt><dd>{data.stats.cpu===null?'Mengukur…':data.stats.cpu.toFixed(1)+'% dari satu inti'}</dd></div><div><dt>Disk data</dt><dd>{data.stats.storage ? (data.stats.storage.free/1073741824).toFixed(1)+' / '+(data.stats.storage.total/1073741824).toFixed(1)+' GiB tersedia' : 'Tidak tersedia'}</dd></div><div><dt>Database</dt><dd>SQLite · skema {data.diagnostics.schema}</dd></div><div><dt>Folder data</dt><dd>{data.diagnostics.data}</dd></div><div><dt>File database</dt><dd>{data.diagnostics.database}</dd></div><div><dt>Heartbeat</dt><dd>{time.format(data.stats.heartbeat)} WIB</dd></div><div><dt>Backup terakhir</dt><dd>{data.stats.lastBackup?time.format(data.stats.lastBackup):'Belum tercatat'}</dd></div></dl>
+      {data.networkError && <p role="status">{data.networkError}</p>}{data.network && <div><h3>Akses perangkat lain</h3><p>{data.network.url}</p><img className="qr" src={data.network.qr} alt="Kode QR alamat dashboard"/></div>}<div className="row-actions"><a href="/api/export?format=csv" download>Export CSV</a><a href="/api/export?format=json" download>Export JSON</a></div><button className="primary" disabled={busy} onClick={()=>void mutate('backup',{},'Backup database dibuat.')}>Buat backup</button><BackupCatalog items={data.backupCatalog} refreshed={refresh}/>{window.location.hostname==='127.0.0.1' && <Maintenance/>}</section>}
       </>}
       </main>
     </div>
@@ -167,8 +168,40 @@ function App() {
     </dialog>
   </div>;
 }
+function Maintenance() {
+  const dialog=useRef<HTMLDialogElement>(null);
+  const [busy,setBusy]=useState(false);
+  const [error,setError]=useState('');
+  const [backup,setBackup]=useState<number>();
+  return <section>
+    <h3>Pemeliharaan</h3>
+    {backup && <p role="status">Backup {time.format(backup)} WIB dibuat. Worker dihentikan. Keluar dari dashboard sebelum memasang pembaruan.</p>}
+    <button disabled={!!backup} onClick={()=>{setError('');dialog.current?.showModal();}}>Backup dan hentikan worker</button>
+    <dialog ref={dialog} aria-labelledby="maintenance-title" onCancel={event=>{if(busy)event.preventDefault();}}>
+      <h3 id="maintenance-title">Hentikan worker untuk pembaruan</h3>
+      <p>Aplikasi membuat backup sebelum menutup worker. Jadwal berhenti sampai aplikasi dijalankan lagi.</p>
+      <form onSubmit={async event=>{
+        event.preventDefault();
+        const form=event.currentTarget;
+        const values=Object.fromEntries(new FormData(form));
+        setBusy(true);setError('');
+        try {
+          const result=await request<{backup:number}>('system/maintenance',values);
+          setBackup(result.backup);form.reset();dialog.current?.close();
+        } catch(e){setError((e as Error).message);}
+        finally {setBusy(false);}
+      }}>
+        {error && <p role="alert">{error}</p>}
+        <label>Ketik HENTIKAN<input name="confirm" required pattern="HENTIKAN"/></label>
+        <label>Kata sandi Owner<input name="password" type="password" required autoComplete="current-password"/></label>
+        <div className="row-actions"><button type="button" autoFocus disabled={busy} onClick={()=>{dialog.current?.querySelector('form')?.reset();dialog.current?.close();}}>Batal</button>
+        <button className="primary" disabled={busy}>{busy?'Membuat backup…':'Konfirmasi penghentian'}</button></div>
+      </form>
+    </dialog>
+  </section>;
+}
 function StaffWorkspace({session,logout}:{session:Session;logout:()=>Promise<void>}) {
-  const [workspace,setWorkspace]=useState<{tasks:Task[];photos:Photo[]}>();
+  const [workspace,setWorkspace]=useState<{tasks:(Task & {canUpload:boolean})[];photos:Photo[];reminders:(Reminder & {canEdit:boolean})[]}>();
   const [error,setError]=useState('');
   async function reload() {
     setWorkspace(await request('workspace'));
@@ -180,12 +213,21 @@ function StaffWorkspace({session,logout}:{session:Session;logout:()=>Promise<voi
     <button onClick={()=>void logout().catch(e=>setError(e.message))}>Keluar</button>
     <button onClick={()=>void reload().catch(e=>setError(e.message))}>Muat ulang</button>
     {error && <p role="alert">{error}</p>}
+    {!!workspace?.reminders.length && <section className="panel"><h2>Pengingat grup</h2>
+      <ul className="rows">{workspace.reminders.map(item=><li key={item.id}>
+        <div><strong>{item.title}</strong><span>{item.group_name} · {time.format(item.next_at)} WIB</span></div>
+        {item.canEdit && <button onClick={()=>void (async()=>{
+          await request('workspace/reminder/status',{id:item.id,active:!item.active});
+          await reload();
+        })().catch(e=>setError(e.message))}>{item.active?'Nonaktifkan':'Aktifkan'}</button>}
+      </li>)}</ul>
+    </section>}
     {workspace && !workspace.tasks.length && <p>Belum ada tugas.</p>}
     {workspace?.tasks.map(task=><section className="panel" key={task.group_id+task.day}>
       <h2>{task.title}</h2><p>{task.name} · {task.day} · {task.status}</p>
       <ol>{(JSON.parse(task.checklist) as string[]).map(item=><li key={item}>{item}</li>)}</ol>
       <TaskPhotos task={task} photos={workspace.photos.filter(photo=>photo.group_id===task.group_id && photo.day===task.day)}
-        canUpload={session.role==='operator'} upload={async body=>{await request('homestay/photo',body);await reload();}}/>
+        canUpload={task.canUpload} upload={async body=>{await request('homestay/photo',body);await reload();}}/>
     </section>)}
   </main>;
 }
@@ -255,7 +297,9 @@ function ReminderForm({editing,groups,templates,close,done}:{editing:Reminder|nu
     const values=Object.fromEntries(new FormData(event.currentTarget));
     setBusy(true); setError('');
     try {
-      await request('reminder',{...values,dynamic,id:editing?.id,next:Date.parse(String(values.when)+'+07:00')});
+      const {file,removeAttachment,...fields}=values;
+      const attachment=file instanceof File && file.size?{mime:file.type,name:file.name,encoded:await fileBase64(file)}:undefined;
+      await request('reminder',{...fields,dynamic,attachment,removeAttachment:removeAttachment==='on',id:editing?.id,next:Date.parse(String(values.when)+'+07:00')});
       event.currentTarget?.reset();
       setMessage('');
       await done();
@@ -274,6 +318,8 @@ function ReminderForm({editing,groups,templates,close,done}:{editing:Reminder|nu
     </select></label>}
     <label className="check"><input type="checkbox" checked={dynamic} onChange={event=>setDynamic(event.target.checked)}/>Isi variabel template saat dikirim</label>
     <label>Pesan<textarea name="message" value={message} onChange={e=>setMessage(e.target.value)} required maxLength={4000} rows={4}/></label>
+    <label>Lampiran opsional JPEG, PNG atau PDF<input name="file" type="file" accept="image/jpeg,image/png,application/pdf"/></label>
+    {editing?.attachmentName && <label className="check"><input name="removeAttachment" type="checkbox"/>Hapus lampiran {editing.attachmentName}</label>}
     {message && <details><summary>Pratinjau pesan</summary><p className="preview">{message}</p></details>}
     <div className="row-actions"><button type="button" onClick={close}>Batal</button><button className="primary" disabled={busy}>Simpan nonaktif</button></div>
   </form>;

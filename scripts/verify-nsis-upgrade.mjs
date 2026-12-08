@@ -65,10 +65,10 @@ try {
     assert.equal(result.reminders[0].next_at,nextSend);
     assert.equal(result.reminders[0].active,1);
     assert.equal(result.diagnostics.database,file);
-    assert.equal(result.diagnostics.schema,3);
+    assert.equal(result.diagnostics.schema,4);
     assert.equal(result.diagnostics.provider,'disabled');
     assert.equal((await fetch(origin)).status,200);
   });
   assert.equal(await readFile(fixtureSession,'utf8'),'{"fixture":"not-a-real-session"}');
-  console.log('NSIS payload upgrade passed: original login, group, reminder, fixture session, schema 3, provider paused.');
+  console.log('NSIS payload upgrade passed: original login, group, reminder, fixture session, schema 4, provider paused.');
 } finally {await rm(sandbox,{recursive:true,force:true,maxRetries:8,retryDelay:300});}

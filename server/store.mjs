@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-export const SCHEMA_VERSION=3;
+export const SCHEMA_VERSION=4;
 export function openStore(path) {
   const db = new DatabaseSync(path);
   try {
@@ -64,7 +64,22 @@ export function openStore(path) {
       username TEXT PRIMARY KEY, password TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('operator','viewer')),
       group_id TEXT NOT NULL, enabled INTEGER NOT NULL DEFAULT 1
     );
-    PRAGMA user_version = 3;
+    CREATE TABLE IF NOT EXISTS administrator_accounts (
+      username TEXT PRIMARY KEY REFERENCES staff_accounts(username) ON DELETE CASCADE
+    );
+    CREATE TABLE IF NOT EXISTS administrator_grants (
+      username TEXT NOT NULL REFERENCES administrator_accounts(username) ON DELETE CASCADE,
+      group_id TEXT NOT NULL, permission TEXT NOT NULL, PRIMARY KEY(username,group_id,permission)
+    );
+    CREATE TABLE IF NOT EXISTS whatsapp_photo_receipts (
+      group_id TEXT NOT NULL, message_id TEXT NOT NULL, sender TEXT NOT NULL,
+      received INTEGER NOT NULL, PRIMARY KEY(group_id,message_id)
+    );
+    CREATE TABLE IF NOT EXISTS reminder_attachments (
+      reminder_id INTEGER PRIMARY KEY REFERENCES reminders(id) ON DELETE CASCADE,
+      mime TEXT NOT NULL, name TEXT NOT NULL, content BLOB NOT NULL
+    );
+    PRAGMA user_version = ${SCHEMA_VERSION};
     COMMIT;
   `);
   } catch(error) { db.close(); throw error; }

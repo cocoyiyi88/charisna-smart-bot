@@ -6,6 +6,7 @@ const { loginControl } = require('./startup.cjs');
 
 const { data, port, profile, mode } = require('../server/runtime.cjs').runtime();
 const address = 'http://127.0.0.1:' + port;
+const releasePage = 'https://github.com/cocoyiyi88/charisna-smart-bot/releases';
 async function workerMatches() {
   let response;
   try {response=await fetch(address+'/api/health',{signal:AbortSignal.timeout(1500)});}
@@ -48,7 +49,10 @@ async function openDashboard() {
     title:'Charisna Smart Bot',
     webPreferences:{sandbox:true,contextIsolation:true,nodeIntegration:false}
   });
-  window.webContents.setWindowOpenHandler(()=>({action:'deny'}));
+  window.webContents.setWindowOpenHandler(({url})=>{
+    if (url===releasePage) void shell.openExternal(releasePage).catch(error=>console.error(error.message));
+    return {action:'deny'};
+  });
   window.webContents.on('will-navigate',(event,url)=>{if (new URL(url).origin!==address) event.preventDefault();});
   window.on('closed',()=>{window=null;});
   await window.loadURL(address);

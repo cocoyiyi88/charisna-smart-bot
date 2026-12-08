@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { fileBase64 } from './file-reader';
 
 export type Task={group_id:string;name:string;day:string;title:string;status:string;checklist:string};
 export type Photo={id:number;group_id:string;day:string;created:number};
@@ -26,12 +27,7 @@ export function TaskPhotos({task,photos,canUpload,upload}:{
       }
       setBusy(true);
       try {
-        const encoded=await new Promise<string>((resolve,reject)=>{
-          const reader=new FileReader();
-          reader.onload=()=>resolve(String(reader.result).split(',')[1]);
-          reader.onerror=()=>reject(new Error('Foto gagal dibaca.'));
-          reader.readAsDataURL(file);
-        });
+        const encoded=await fileBase64(file);
         await upload({group:task.group_id,day:task.day,mime:file.type,encoded});
         form.reset();
         setMessage('Foto tersimpan.');

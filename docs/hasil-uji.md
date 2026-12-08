@@ -31,3 +31,7 @@ Lima belas uji otomatis lulus, termasuk migrasi dan akun Owner, transaksi restor
 - Pengukuran singkat pada localhost mock dengan 12 request dashboard berurutan mencatat rata-rata 6 ms, maksimum 11 ms, dan RSS worker 68 MiB pada sampel terakhir. Angka ini tidak mengukur stabilitas jangka panjang.
 
 Pengujian beta.2 terakhir mencatat 16 uji otomatis lulus. Uji executable Electron dan upgrade payload NSIS beta.1 ke beta.2 pada direktori uji mempertahankan login fixture, grup, jadwal dan file sesi fixture. Aset release private diverifikasi kembali menggunakan digest GitHub. Develop setelah beta.2 menambah verifikasi identitas HTTPS dengan 17 uji otomatis lulus.
+
+## Kandidat RC.1
+
+Lint, typecheck, build dan 21 uji otomatis lulus pada Windows. Audit npm untuk dependency produksi melaporkan nol temuan. Uji baru mencakup pembatasan Administrator, foto WhatsApp dengan stub unduhan, lampiran queued PDF, interval kalender, serta pemeliharaan dengan snapshot dan penghentian worker. Uji soak singkat mengirim tiga pesan simulasi, tanpa restart, antrean terlewat atau baris kejadian ganda. Uji 24 jam belum selesai.

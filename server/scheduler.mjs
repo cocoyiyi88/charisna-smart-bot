@@ -41,7 +41,9 @@ export async function deliver(db, provider) {
   let status = 'sent';
   try {
     const message=item.dynamic?renderReminder(item.message,{name:group.name,time:item.due_at}):item.message;
-    await provider.send(item.group_id,message);
+    const attachment=db.prepare('SELECT mime,name,content FROM reminder_attachments WHERE reminder_id=(SELECT reminder_id FROM queue WHERE id=?)').get(item.id);
+    if (attachment) await provider.send(item.group_id,message,attachment);
+    else await provider.send(item.group_id,message);
   } catch {
     status = 'uncertain';
   }

@@ -1,11 +1,13 @@
 import { createServer } from 'node:http';
+import { setImmediate } from 'node:timers';
 import { networkDashboard } from './network.mjs';
 import { exportTasks } from './exports.mjs';
-import { mkdirSync, existsSync, createReadStream } from 'node:fs';
+import { mkdirSync, existsSync, createReadStream, statfsSync } from 'node:fs';
 import { invalidTokens } from './templates.mjs';
+import { saveAttachment } from './attachments.mjs';
 import { backupManager } from './operations.mjs';
 import { restoreOperations } from './restore.mjs';
-import { addTaskPhoto } from './task-photos.mjs';
+import { addTaskPhoto, pruneTaskPhotos } from './task-photos.mjs';
 import { homestayDue, deliverHomestay, planHomestay, routeCommand } from './homestay.mjs';
 import { createMockWhatsApp } from './mock.mjs';
 import { availableParallelism, freemem, totalmem, uptime } from 'node:os';
@@ -16,6 +18,8 @@ import { prepareDatabase } from './data-recovery.mjs';
 import settings from './runtime.cjs';
 import { fillQueue, deliver } from './scheduler.mjs';
 import { createWhatsApp } from './whatsapp.mjs';
+import { acceptWhatsAppPhoto } from './whatsapp-photos.mjs';
+import { groupsFor, permits, saveAdminGrants, staffAccess } from './permissions.mjs';
 import { hashPassword, verifyPassword, sessionManager } from './auth.mjs';
 
 const {mode,data,port,profile,provider:providerKind}=settings.runtime();
@@ -30,8 +34,12 @@ catch {
   console.error(networkError);
 }
 let networkServer;
-const provider = providerKind==='whatsapp' ? createWhatsApp(join(data,'whatsapp'),event=>restoring?null:routeCommand(db,event)) : providerKind==='mock' ? createMockWhatsApp() : {status:'disconnected',connected:false,stop(){}};
+const provider = providerKind==='whatsapp' ? createWhatsApp(join(data,'whatsapp'),event=>restoring?null:routeCommand(db,event),
+  (event,download)=>acceptWhatsAppPhoto(db,event,download,()=>!restoring && !stopping)) :
+  providerKind==='mock' ? createMockWhatsApp() : {status:'disconnected',connected:false,stop(){}};
 let restoring=false;
+let stopping=false;
+let storage=null;
 let cpu=null, cpuUsage=process.cpuUsage(), cpuTime=process.hrtime.bigint();
 let db, interval, backups, heartbeat=Date.now(), failures=0, retryAt=0, running;
 
@@ -62,14 +70,23 @@ function access(req) {
   const account=sessions.account(req);
   if (!account || !db) return null;
   if (account==='owner') return {role:'owner'};
-  return db.prepare(`SELECT s.username,s.group_id,s.role FROM staff_accounts s JOIN groups g ON g.id=s.group_id
-    WHERE s.username=? AND s.enabled=1 AND g.active=1`).get(account) || null;
+  return staffAccess(db,account);
 }
-function taskPhotos(group=null) {
+function taskPhotos(groups=null) {
+  const selection=groups?JSON.stringify(groups):null;
   return db.prepare(`SELECT p.id,p.group_id,p.day,p.created FROM homestay_photos p
-    JOIN (SELECT group_id,day FROM homestay_tasks WHERE (? IS NULL OR group_id=?)
+    JOIN (SELECT group_id,day FROM homestay_tasks WHERE (? IS NULL OR group_id IN (SELECT value FROM json_each(?)))
       ORDER BY day DESC,group_id LIMIT 100) t ON t.group_id=p.group_id AND t.day=p.day
-    ORDER BY p.id DESC`).all(group,group);
+    ORDER BY p.id DESC`).all(selection,selection);
+}
+function changeReminderStatus(body,actor) {
+  const item=db.prepare('SELECT r.*,g.active AS allowed FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.id=?').get(Number(body.id));
+  if (!item || !permits(actor,item.group_id,'reminders.write')) fail(404,'Pengingat tidak ditemukan.');
+  if (typeof body.active!=='boolean') fail(400,'Status pengingat tidak valid.');
+  if (body.active && (!item.allowed || item.next_at<=Date.now())) fail(400,'Pastikan grup aktif dan jadwal masih mendatang.');
+  db.prepare('UPDATE reminders SET active=? WHERE id=?').run(Number(body.active),item.id);
+  if (!body.active) db.prepare("UPDATE queue SET status='cancelled' WHERE reminder_id=? AND status='waiting'").run(item.id);
+  audit(body.active?'Pengingat diaktifkan':'Pengingat dinonaktifkan',item.title);
 }
 async function api(req,res,path,local) {
   const method = req.method;
@@ -84,7 +101,7 @@ async function api(req,res,path,local) {
     const body=await input(req);
     const password=clean(body.password,128);
     const login=path==='/api/setup'?'owner':clean(body.username || 'owner',60).toLowerCase();
-    const candidate=login==='owner'?owner:db.prepare('SELECT s.password FROM staff_accounts s JOIN groups g ON g.id=s.group_id WHERE username=? AND enabled=1 AND g.active=1').get(login);
+    const candidate=login==='owner'?owner:staffAccess(db,login) && db.prepare('SELECT password FROM staff_accounts WHERE username=?').get(login);
     if (path==='/api/setup') {
       if (password.length<12) fail(400,'Gunakan minimal 12 karakter.');
       const name=clean(body.name,60);
@@ -106,15 +123,26 @@ async function api(req,res,path,local) {
     return {ok:true};
   }
   if (method==='GET' && path==='/api/workspace' && actor.role!=='owner') {
+    const groups=groupsFor(actor,'homestay.read');
+    const allowed=JSON.stringify(groupsFor(actor,'reminders.read'));
     return {
-      tasks:db.prepare('SELECT t.*,g.name FROM homestay_tasks t JOIN groups g ON g.id=t.group_id WHERE t.group_id=? ORDER BY day DESC,group_id LIMIT 100').all(actor.group_id),
-      photos:taskPhotos(actor.group_id)
+      tasks:db.prepare('SELECT t.*,g.name FROM homestay_tasks t JOIN groups g ON g.id=t.group_id WHERE t.group_id IN (SELECT value FROM json_each(?)) ORDER BY day DESC,group_id LIMIT 100').all(JSON.stringify(groups))
+        .map(task=>({...task,canUpload:permits(actor,task.group_id,'homestay.write')})),
+      photos:taskPhotos(groups),
+      reminders:db.prepare('SELECT r.id,r.title,r.group_id,r.active,r.next_at,g.name AS group_name FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.group_id IN (SELECT value FROM json_each(?)) ORDER BY r.next_at LIMIT 100').all(allowed)
+        .map(item=>({...item,canEdit:permits(actor,item.group_id,'reminders.write')}))
     };
+  }
+  if (method==='POST' && path==='/api/workspace/reminder/status') {
+    const body=await input(req);
+    if (restoring) fail(409,'Pemulihan sedang berjalan.');
+    changeReminderStatus(body,access(req));
+    return {ok:true};
   }
   if (method==='POST' && path==='/api/homestay/photo') {
     const body=await input(req,2850000);
     const current=access(req);
-    if (!current || (current.role!=='owner' && (current.role!=='operator' || current.group_id!==body.group))) fail(403,'Foto di luar hak akses akun.');
+    if (!permits(current,body.group,'homestay.write')) fail(403,'Foto di luar hak akses akun.');
     if (restoring) fail(409,'Pemulihan sedang berjalan.');
     const id=addTaskPhoto(db,body);
     audit('Foto Homestay ditambahkan',String(id));
@@ -127,23 +155,33 @@ async function api(req,res,path,local) {
       qr:provider.qr ? await QRCode.toDataURL(provider.qr) : null,
       groups:db.prepare('SELECT * FROM groups ORDER BY name').all(),
       backupCatalog:backups.list(),
-      accounts:db.prepare('SELECT username,role,group_id,enabled FROM staff_accounts ORDER BY username').all(),
+      accounts:db.prepare('SELECT username,role,group_id,enabled FROM staff_accounts ORDER BY username').all()
+        .map(account=>({...account,grants:db.prepare('SELECT group_id,permission FROM administrator_grants WHERE username=? ORDER BY group_id,permission').all(account.username)})),
       photos:taskPhotos(),
       templates:db.prepare('SELECT * FROM message_templates ORDER BY title').all(),
-      reminders:db.prepare('SELECT r.*,g.name AS group_name,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM reminders r JOIN groups g ON g.id=r.group_id ORDER BY r.next_at').all(),
+      reminders:db.prepare('SELECT r.*,g.name AS group_name,a.name AS attachmentName,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM reminders r JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_attachments a ON a.reminder_id=r.id ORDER BY r.next_at').all(),
       queue:db.prepare('SELECT q.*,r.title,g.name AS group_name FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id ORDER BY q.due_at DESC LIMIT 100').all(),
       homestay:db.prepare('SELECT h.*,g.name FROM homestay_groups h JOIN groups g ON g.id=h.group_id ORDER BY g.name').all(),
       tasks:db.prepare('SELECT t.*,g.name FROM homestay_tasks t JOIN groups g ON g.id=t.group_id ORDER BY day DESC,group_id LIMIT 100').all(),
       holidays:db.prepare('SELECT * FROM homestay_holidays ORDER BY day').all(),
       audit:db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 50').all(),
-      stats:{ uptime:process.uptime(), hostUptime:uptime(), ram:totalmem()-freemem(), totalRam:totalmem(), cores:availableParallelism(), cpu, workerRss:process.memoryUsage.rss(), heartbeat, lastBackup:backups.latest() }
+      stats:{ uptime:process.uptime(), hostUptime:uptime(), ram:totalmem()-freemem(), totalRam:totalmem(), cores:availableParallelism(), cpu, storage, workerRss:process.memoryUsage.rss(), heartbeat, lastBackup:backups.latest() }
     };
   }
   if (method!=='POST') fail(404,'Halaman tidak ditemukan.');
-  const body=await input(req);
+  const body=await input(req,path==='/api/reminder'?2850000:32768);
   if (access(req)?.role!=='owner') fail(401,'Masuk terlebih dahulu.');
   if (restoring) fail(409,'Pemulihan sedang berjalan.');
   switch (path) {
+    case '/api/account/grants': {
+      const username=clean(body.username,60).toLowerCase();
+      if (!db.prepare('SELECT 1 FROM staff_accounts WHERE username=?').get(username)) fail(404,'Akun staf tidak ditemukan.');
+      try {saveAdminGrants(db,username,body.groups,body.permissions);}
+      catch {fail(400,'Pilih grup aktif dan izin modul yang valid.');}
+      sessions.revoke(username);
+      audit('Izin Administrator diperbarui',username);
+      break;
+    }
     case '/api/account': {
       const username=clean(body.username,60).toLowerCase();
       const password=clean(body.password,128);
@@ -220,19 +258,15 @@ async function api(req,res,path,local) {
       }
       if (body.dynamic===true) db.prepare('INSERT OR IGNORE INTO dynamic_reminders VALUES (?)').run(reminderId);
       else db.prepare('DELETE FROM dynamic_reminders WHERE reminder_id=?').run(reminderId);
+      if (body.attachment && typeof body.attachment==='object') saveAttachment(db,reminderId,body.attachment);
+      else if (body.removeAttachment===true) db.prepare('DELETE FROM reminder_attachments WHERE reminder_id=?').run(reminderId);
       audit('Pengingat disimpan nonaktif', title);
       db.exec('COMMIT');
       } catch (error) {db.exec('ROLLBACK');throw error;}
       break;
     }
     case '/api/reminder/status': {
-      const item=db.prepare('SELECT r.*,g.active AS allowed FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.id=?').get(Number(body.id));
-      if (!item) fail(404,'Pengingat tidak ditemukan.');
-      if (typeof body.active!=='boolean') fail(400,'Status pengingat tidak valid.');
-      if (body.active && (!item.allowed || item.next_at<=Date.now())) fail(400,'Pastikan grup aktif dan jadwal masih mendatang.');
-      db.prepare('UPDATE reminders SET active=? WHERE id=?').run(Number(body.active),item.id);
-      if (!body.active) db.prepare("UPDATE queue SET status='cancelled' WHERE reminder_id=? AND status='waiting'").run(item.id);
-      audit(body.active?'Pengingat diaktifkan':'Pengingat dinonaktifkan',item.title);
+      changeReminderStatus(body,actor);
       break;
     }
     case '/api/homestay': {
@@ -252,6 +286,14 @@ async function api(req,res,path,local) {
       if (body.remove===true) db.prepare('DELETE FROM homestay_holidays WHERE group_id=? AND day=?').run(group,date);
       else db.prepare('INSERT OR IGNORE INTO homestay_holidays VALUES (?,?)').run(group,date);
       audit('Pengecualian Homestay diperbarui',group);
+      break;
+    }
+    case '/api/homestay/status': {
+      const group=clean(body.group,128);
+      if (typeof body.paused!=='boolean') fail(400,'Pilih status modul yang valid.');
+      if (!db.prepare('UPDATE homestay_groups SET paused=? WHERE group_id=?').run(Number(body.paused),group).changes) fail(404,'Modul tidak ditemukan.');
+      if (body.paused) db.prepare("UPDATE homestay_queue SET status='cancelled' WHERE group_id=? AND status='waiting'").run(group);
+      audit(body.paused?'Homestay dijeda':'Homestay dilanjutkan',group);
       break;
     }
     case '/api/backup/inspect': {
@@ -280,6 +322,26 @@ async function api(req,res,path,local) {
       await backups.run();
       audit('Backup dibuat');
       break;
+    case '/api/system/maintenance': {
+      if (!local) fail(403,'Mode pemeliharaan hanya tersedia di laptop server.');
+      if (body.confirm!=='HENTIKAN') fail(400,'Ketik HENTIKAN untuk mengonfirmasi.');
+      if (Date.now()<retryAt) fail(429,'Tunggu satu menit sebelum mencoba lagi.');
+      if (!verifyPassword(clean(body.password,128),owner.password)) {
+        if (++failures>=5) {failures=0;retryAt=Date.now()+60_000;}
+        fail(401,'Kata sandi Owner tidak sesuai.');
+      }
+      restoring=true;
+      try {
+        await running;
+        const backup=await backups.run();
+        audit('Worker dihentikan untuk pemeliharaan',String(backup));
+        setImmediate(()=>shutdown(75));
+        return {backup};
+      } catch (error) {
+        restoring=false;
+        throw error;
+      }
+    }
     default: fail(404,'Tindakan tidak ditemukan.');
   }
   return {ok:true};
@@ -300,7 +362,7 @@ async function handle(req,res,origin=localUrl,local=true) {
       const actor=access(req);
       if (!actor) fail(401,'Masuk terlebih dahulu.');
       const image=db.prepare('SELECT group_id,mime,content FROM homestay_photos WHERE id=?').get(Number(photo[1]));
-      if (!image || (actor.role!=='owner' && actor.group_id!==image.group_id)) fail(404,'Foto tidak ditemukan.');
+      if (!image || !permits(actor,image.group_id,'homestay.read')) fail(404,'Foto tidak ditemukan.');
       res.setHeader('Content-Type',image.mime);
       res.end(Buffer.from(image.content));
       return;
@@ -358,6 +420,8 @@ server.listen(port,'127.0.0.1',async () => {
     cpu=100*(sample.user+sample.system-cpuUsage.user-cpuUsage.system)/elapsedUs;
     cpuUsage=sample;
     cpuTime=sampledAt;
+    try {const disk=statfsSync(data);storage={free:disk.bavail*disk.bsize,total:disk.blocks*disk.bsize};}
+    catch {storage=null;}
     running=(async()=>{
       if (providerKind!=='disabled') {
         fillQueue(db);
@@ -365,21 +429,28 @@ server.listen(port,'127.0.0.1',async () => {
         await deliver(db,provider);
         await deliverHomestay(db,provider);
       }
-      if (Date.now()-(backups.latest() || 0)>=86400000) await backups.run();
+      if (Date.now()-(backups.latest() || 0)>=86400000) {
+        await backups.run();
+        const removed=pruneTaskPhotos(db,Number(process.env.CHARISNA_PHOTO_RETENTION_DAYS));
+        if (removed) audit('Retensi foto diterapkan',String(removed));
+      }
       heartbeat=Date.now();
     })().catch(error=>console.error('Worker gagal:',error.code || error.name)).finally(()=>{running=undefined;});
   },2000);
   if (providerKind==='whatsapp' && existsSync(join(data,'whatsapp','creds.json'))) void provider.connect();
   console.log('Charisna Smart Bot: http://127.0.0.1:'+port);
 });
-function shutdown() {
+function shutdown(code=0) {
+  if (stopping) return;
+  stopping=true;
   clearInterval(interval);
-  provider.stop();
+  process.exitCode=code;
   networkServer?.close();
   server.close(async()=>{
     await running;
+    provider.stop();
     db?.close();
   });
 }
-process.once('SIGTERM',shutdown);
-process.once('SIGINT',shutdown);
+process.once('SIGTERM',()=>shutdown());
+process.once('SIGINT',()=>shutdown());

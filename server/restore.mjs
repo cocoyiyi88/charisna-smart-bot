@@ -14,6 +14,7 @@ const operational={
   homestay_queue:'id,group_id,day,kind,message,status',
   message_templates:'id,title,message',
   dynamic_reminders:'reminder_id',
+  reminder_attachments:'reminder_id,mime,name,content',
   homestay_photos:'id,group_id,day,mime,content,created'
 };
 
@@ -31,6 +32,7 @@ export async function restoreOperations(db,backups,id,now=Date.now()) {
       for (const table of Object.keys(operational).reverse()) db.exec('DELETE FROM main.'+table);
       for (const [table,columns] of Object.entries(operational)) {
         if (table==='homestay_photos' && snapshot.schema===2) continue;
+        if (table==='reminder_attachments' && snapshot.schema<4) continue;
         if (!available.has(table)) throw new Error('Backup tidak memiliki tabel yang dibutuhkan.');
         db.exec('INSERT INTO main.'+table+' ('+columns+') SELECT '+columns+' FROM recovery.'+table);
       }

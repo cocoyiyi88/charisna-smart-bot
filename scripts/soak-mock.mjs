@@ -1,0 +1,116 @@
+import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
+import { appendFile, mkdtemp, stat, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:net';
+import { once } from 'node:events';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
+import { setTimeout as delay } from 'node:timers/promises';
+
+const duration=Number(process.env.CHARISNA_SOAK_SECONDS || 86400);
+if (!Number.isInteger(duration) || duration<12 || duration>86400) throw new Error('Durasi harus 12–86400 detik.');
+const sampleMs=duration<120?2000:60000;
+const data=await mkdtemp(join(tmpdir(),'charisna-soak-mock-'));
+const samples=join(data,'samples.jsonl');
+const reservation=createServer().listen(0,'127.0.0.1');
+await once(reservation,'listening');
+const port=reservation.address().port;
+await new Promise(resolve=>reservation.close(resolve));
+const origin='http://127.0.0.1:'+port;
+const watchdog=spawn(process.execPath,['server/watchdog.mjs'],{
+  windowsHide:true,stdio:'ignore',
+  env:{...process.env,CHARISNA_DATA:data,CHARISNA_MODE:'mock',CHARISNA_REAL_WHATSAPP:'0',
+    CHARISNA_NETWORK_IP:'',CHARISNA_PHOTO_RETENTION_DAYS:'',CHARISNA_PORT:String(port)}
+});
+const pids=new Set();
+let stopping=false;
+let interrupted=false;
+process.once('SIGINT',()=>{stopping=true;interrupted=true;});
+process.once('SIGTERM',()=>{stopping=true;interrupted=true;});
+const began=Date.now();
+console.log(JSON.stringify({data,samples,hours:duration/3600,port,mode:'mock',watchdog:watchdog.pid}));
+let token;
+const password=randomBytes(20).toString('hex');
+async function call(endpoint,body) {
+  const response=await fetch(origin+'/api/'+endpoint,{
+    signal:AbortSignal.timeout(2500),method:body?'POST':'GET',
+    headers:{...(body?{'Content-Type':'application/json'}:{}),...(token?{cookie:token}:{})},
+    body:body?JSON.stringify(body):undefined
+  });
+  if (!response.ok) throw new Error(endpoint+' HTTP '+response.status);
+  const cookie=response.headers.get('set-cookie');
+  if (cookie) token=cookie.split(';')[0];
+  return response.json();
+}
+async function ready() {
+  for (let attempt=0;attempt<60 && !stopping;attempt++) {
+    const state=await call('health').catch(()=>null);
+    if (state?.ready) return state;
+    await delay(250);
+  }
+  throw new Error('Worker mock tidak siap.');
+}
+async function connect() {
+  if (watchdog.exitCode!==null) throw new Error('Watchdog berhenti.');
+  token=undefined;
+  await call('login',{password});
+  await call('connect',{acknowledge:true});
+}
+async function bytes(filename) {return (await stat(join(data,filename)).catch(()=>null))?.size ?? 0;}
+const all=[];
+try {
+  const first=await ready();pids.add(first.pid);
+  await call('setup',{name:'Mock soak fixture',password});
+  await call('connect',{acknowledge:true});
+  await call('sync',{});
+  await call('group',{id:'homestay-mock@g.us',active:true});
+  const db=new DatabaseSync(join(data,'charisna.sqlite'));
+  try {
+    const insert=db.prepare(`INSERT INTO reminders(title,group_id,message,next_at,repeat_days,active)
+      VALUES (?,'homestay-mock@g.us','Simulasi',?,0,1)`);
+    const start=Date.now();
+    const spacing=duration<120?3000:1800000;
+    for (let elapsed=3000;elapsed<duration*1000-1000;elapsed+=spacing) {
+      insert.run('Mock soak '+elapsed,start+elapsed);
+    }
+  } finally {db.close();}
+  const until=Date.now()+duration*1000;
+  while (!stopping && Date.now()<until) {
+    let sample;
+    try {
+      const health=await call('health');
+      if (!pids.has(health.pid)) {pids.add(health.pid);await connect();}
+      const dashboard=await call('dashboard');
+      if (!dashboard.mock) throw new Error('Profil bukan mock.');
+      const db=new DatabaseSync(join(data,'charisna.sqlite'),{readOnly:true});
+      try {
+        const counts=db.prepare(`SELECT count(*) FILTER(WHERE status='sent') AS sent,
+          count(*) FILTER(WHERE status='missed') AS missed,
+          count(*)-count(DISTINCT reminder_id||'/'||due_at) AS duplicateOccurrences FROM queue`).get();
+        sample={time:Date.now(),pid:health.pid,uptime:dashboard.stats.uptime,rss:dashboard.stats.workerRss,cpu:dashboard.stats.cpu,
+          databaseBytes:(await bytes('charisna.sqlite'))+(await bytes('charisna.sqlite-wal')),logBytes:await bytes('worker.log'),...counts};
+      } finally {db.close();}
+    } catch(error) {sample={time:Date.now(),unavailable:true,error:error.message};}
+    all.push(sample);
+    await appendFile(samples,JSON.stringify(sample)+'\n');
+    await delay(Math.min(sampleMs,Math.max(0,until-Date.now())));
+  }
+  const tested=all.filter(item=>!item.unavailable);
+  const summarize=key=>{
+    const values=tested.map(item=>item[key]).filter(Number.isFinite);
+    return values.length?{min:Math.min(...values),mean:values.reduce((sum,value)=>sum+value,0)/values.length,max:Math.max(...values)}:null;
+  };
+  const output={complete:!interrupted && Date.now()>=until,requestedSeconds:duration,elapsedSeconds:(Date.now()-began)/1000,
+    samples:tested.length,unavailableSamples:all.length-tested.length,restarts:Math.max(0,pids.size-1),
+    rss:summarize('rss'),cpu:summarize('cpu'),first:tested[0],last:tested.at(-1)};
+  await writeFile(join(data,'summary.json'),JSON.stringify(output,null,2));
+  console.log(JSON.stringify(output));
+} finally {
+  if (watchdog.exitCode===null && watchdog.signalCode===null){const exited=once(watchdog,'exit');watchdog.kill();await exited;}
+  const last=[...pids].at(-1);
+  if (last) {
+    const state=await call('health').catch(()=>null);
+    if (state?.pid===last) {try {process.kill(last);} catch {}}
+  }
+}

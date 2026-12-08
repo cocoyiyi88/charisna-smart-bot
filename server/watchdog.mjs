@@ -27,7 +27,7 @@ function launch() {
   child.once('close',(code)=>{
     clearInterval(timer);
     child=undefined;
-    if (code===73) {stop(); return;}
+    if (code===73 || code===75) {stop(); return;}
     if (!stopping) setTimeout(launch,3000);
   });
   let failures=0;

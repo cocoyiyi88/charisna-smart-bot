@@ -1,16 +1,17 @@
 import React, { useState } from 'react';
+import { calendarRange } from './calendar-range';
 
 const offset=7*3600000;
 const day=86400000;
 const time=new Intl.DateTimeFormat('id-ID',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Jakarta'});
 type Event={id:number;title:string;group_name:string;group_id:string;next_at:number;repeat_days:number;active:number};
-export function Calendar({reminders,groups}:{reminders:Event[];groups:{id:string;name:string}[]}) {
+export function Calendar({reminders,groups}:{reminders:Event[];groups:{id:string;name:string;active:number}[]}) {
   const [date,setDate]=useState(()=>new Date(Date.now()+offset).toISOString().slice(0,10));
-  const [period,setPeriod]=useState(7);
+  const [period,setPeriod]=useState<'day'|'week'|'month'>('week');
   const [group,setGroup]=useState('');
-  const start=Date.parse(date+'T00:00:00+07:00');
-  const end=start+period*day;
-  const rows=reminders.filter(item=>item.active && (!group || item.group_id===group)).flatMap(item=>{
+  const {start,end}=calendarRange(date,period);
+  const activeGroups=new Set(groups.filter(item=>item.active).map(item=>item.id));
+  const rows=reminders.filter(item=>item.active && activeGroups.has(item.group_id) && (!group || item.group_id===group)).flatMap(item=>{
     const interval=item.repeat_days*day;
     const first=interval ? item.next_at+Math.max(0,Math.ceil((start-item.next_at)/interval))*interval : item.next_at;
     if (!(first>=start && first<end)) return [];
@@ -18,9 +19,9 @@ export function Calendar({reminders,groups}:{reminders:Event[];groups:{id:string
   }).sort((a,b)=>a.at-b.at);
   return <section className="panel"><h2>Jadwal pengingat aktif</h2>
     <div className="form-grid">
-      <label>Mulai tanggal<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
-      <label>Rentang<select value={period} onChange={event=>setPeriod(Number(event.target.value))}>
-        <option value={1}>1 hari</option><option value={7}>7 hari</option><option value={30}>30 hari</option>
+      <label>Tanggal acuan<input type="date" value={date} onChange={event=>setDate(event.target.value)}/></label>
+      <label>Tampilan<select value={period} onChange={event=>setPeriod(event.target.value as typeof period)}>
+        <option value="day">Harian</option><option value="week">Mingguan</option><option value="month">Bulanan</option>
       </select></label>
       <label>Grup<select value={group} onChange={event=>setGroup(event.target.value)}>
         <option value="">Semua grup</option>{groups.map(item=><option key={item.id} value={item.id}>{item.name}</option>)}

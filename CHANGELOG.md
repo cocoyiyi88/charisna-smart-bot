@@ -22,3 +22,10 @@
 - Dokumentasi foto Homestay dan akun Operator/Viewer yang dibatasi per grup.
 - Kontrol startup saat login Windows dari tray pada installer produksi.
 - Skema SQLite 3 aditif. Lokasi database dan sesi produksi dipertahankan.
+
+## Kandidat RC.1
+
+- Administrator mendapat izin baca/tulis per grup aktif dan modul Homestay atau Pengingat. Owner tetap mengelola akun dan pengaturan sistem.
+- Foto WhatsApp dari anggota terdaftar memakai caption !foto, hanya untuk tugas hari WIB yang sudah ada, dan hanya JPEG/PNG maksimum 2 MiB. Duplikat pesan tidak membuat foto baru. Retensi foto bersifat opsional.
+- Lampiran JPEG, PNG, dan PDF pada pengingat, kalender bulanan sesuai batas WIB, penggunaan disk, dan pilihan jeda modul Homestay.
+- Pembaruan manual membuka GitHub Releases private pada browser resmi. Pemeliharaan lokal membuat backup dan menghentikan worker beserta watchdog melalui permintaan Owner.
