@@ -1,6 +1,6 @@
 # Status Charisna Smart Bot
 
-Pre-release yang telah diterbitkan adalah [v1.0.0-beta.1](https://github.com/cocoyiyi88/charisna-smart-bot/releases/tag/v1.0.0-beta.1). Develop meneruskan pekerjaan beta.2.
+Pre-release terbaru adalah [v1.0.0-beta.2](https://github.com/cocoyiyi88/charisna-smart-bot/releases/tag/v1.0.0-beta.2), dari commit 6734651bc48688c7b6df7d82481f8770c8ac992b. Paket installer dan portable unsigned telah diperiksa dengan SHA-256. Develop meneruskan pekerjaan RC dengan validasi sertifikat HTTPS.
 
 ## Perubahan beta.2
 

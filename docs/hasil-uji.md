@@ -29,3 +29,5 @@ Worker dari paket terbaru lulus uji HTTP. Packaging menghasilkan installer dan p
 
 Lima belas uji otomatis lulus, termasuk migrasi dan akun Owner, transaksi restore, pembatasan Viewer/Operator, foto JPEG/PNG, dan kontrol startup melalui unit test aplikasi Electron. Uji HTTP mencakup penolakan lintas grup dan pencabutan sesi akun yang dinonaktifkan. Uji browser mock menyelesaikan restore dan membuka halaman akun pada lebar 1440, 768, dan 375 px tanpa luapan horizontal. Lint, typecheck, dan build berhasil. Audit produksi npm melaporkan nol temuan.
 - Pengukuran singkat pada localhost mock dengan 12 request dashboard berurutan mencatat rata-rata 6 ms, maksimum 11 ms, dan RSS worker 68 MiB pada sampel terakhir. Angka ini tidak mengukur stabilitas jangka panjang.
+
+Pengujian beta.2 terakhir mencatat 16 uji otomatis lulus. Uji executable Electron dan upgrade payload NSIS beta.1 ke beta.2 pada direktori uji mempertahankan login fixture, grup, jadwal dan file sesi fixture. Aset release private diverifikasi kembali menggunakan digest GitHub. Develop setelah beta.2 menambah verifikasi identitas HTTPS dengan 17 uji otomatis lulus.
