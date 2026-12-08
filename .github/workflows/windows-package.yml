@@ -27,7 +27,7 @@ jobs:
       - run: npm run build
       - run: npm test
       - run: npm audit --omit=dev --audit-level=high
-      - run: npm run package:win
+      - run: npm run package:win -- --publish never
       - shell: pwsh
         run: |
           $env:CHARISNA_PACKAGED = (Resolve-Path -LiteralPath 'release/win-unpacked/Charisna Smart Bot.exe').Path
