@@ -1,0 +1,48 @@
+name: Windows package
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+permissions:
+  contents: read
+concurrency:
+  group: windows-package-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  package:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    env:
+      CHARISNA_MODE: mock
+      CHARISNA_REAL_WHATSAPP: '0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high
+      - run: npm run package:win
+      - shell: pwsh
+        run: |
+          $env:CHARISNA_PACKAGED = (Resolve-Path -LiteralPath 'release/win-unpacked/Charisna Smart Bot.exe').Path
+          node --test test/http.test.mjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Get-Item -LiteralPath 'release/Charisna-Smart-Bot-Setup.exe','release/Charisna-Smart-Bot-Portable.exe' |
+            Get-FileHash -Algorithm SHA256 |
+            ForEach-Object { $_.Hash.ToLower() + '  ' + [IO.Path]::GetFileName($_.Path) } |
+            Set-Content -Encoding ascii release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f
+        with:
+          name: charisna-windows-x64
+          retention-days: 3
+          if-no-files-found: error
+          path: |
+            release/Charisna-Smart-Bot-Setup.exe
+            release/Charisna-Smart-Bot-Portable.exe
+            release/SHA256SUMS.txt

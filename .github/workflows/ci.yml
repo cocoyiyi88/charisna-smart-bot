@@ -1,0 +1,32 @@
+name: Windows CI
+on:
+  push:
+    branches: [main, develop]
+    paths: ['client/**', 'server/**', 'desktop/**', 'test/**', '*.json', '*.mjs', '*.yml', '.github/workflows/**']
+  pull_request:
+    paths: ['client/**', 'server/**', 'desktop/**', 'test/**', '*.json', '*.mjs', '*.yml', '.github/workflows/**']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    env:
+      CHARISNA_MODE: mock
+      CHARISNA_REAL_WHATSAPP: '0'
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - run: npm test
+      - run: npm audit --omit=dev --audit-level=high

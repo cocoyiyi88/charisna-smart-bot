@@ -1,0 +1,20 @@
+# Hasil uji
+
+Lingkungan Windows 10 Pro 19045, Intel Core i7-4700MQ, RAM sekitar 15,7 GiB, Node.js 26.12.1, dan Git 2.53.0.
+
+- npm.cmd run build menghasilkan dashboard produksi.
+- npm.cmd test menjalankan empat uji lulus untuk setup owner, proteksi sesi, logout, snapshot database, pembatalan pengiriman ke grup nonaktif, kondisi pengiriman tidak pasti, dan pengiriman tunggal dengan provider mock.
+- Uji HTTP yang sama lulus saat server dijalankan dari paket Electron Windows x64 yang belum dibungkus installer.
+- Uji browser mencakup setup akun, navigasi dashboard dan perubahan tema. Pada viewport 375 px, halaman koneksi tidak meluap horizontal. Browser mencatat satu 404 untuk favicon.
+- Uji QR dan pengiriman WhatsApp sungguhan menunggu pemilik akun. Startup setelah restart Windows, daya tahan 24 jam, instalasi NSIS dan koneksi dari perangkat lain belum diuji.
+
+## Audit dan pengujian lanjutan
+
+- Build Vite, lint ESLint dan typecheck TypeScript lulus.
+- Audit npm dependensi produksi melaporkan 0 advisori pada saat pemeriksaan.
+- Integrasi mock mencakup otorisasi sesi, grup aktif, konfigurasi Homestay, hari libur, export yang memerlukan login, backup, dan pemeriksaan salinan snapshot SQLite.
+- Uji watchdog menghentikan worker dalam direktori uji dan memverifikasi PID pengganti serta akun owner tetap tersimpan.
+- Uji UI Chromium menyelesaikan setup akun, koneksi mock, sinkronisasi grup dan pengaktifan Homestay. Lebar 1440, 768 dan 375 px tidak menunjukkan luapan horizontal pada halaman Homestay.
+- Uji integrasi HTTP juga dijalankan pada executable Electron x64 yang belum dibungkus installer.
+- Registrasi Task Scheduler diuji dengan WhatIf. Belum ada perubahan startup, pengujian setelah reboot, pemasangan installer di atas versi lama, pengukuran stabilitas 24 jam atau pengujian LAN/Tailscale dari perangkat fisik.
+- Rangkaian terakhir menjalankan 7 uji otomatis lulus, termasuk antrean offline yang diteruskan sekali setelah database dibuka kembali dan provider tersambung.

@@ -1,0 +1,47 @@
+const day = 86_400_000;
+export function fillQueue(db, now = Date.now()) {
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    const due = db.prepare('SELECT r.* FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.active=1 AND g.active=1 AND r.next_at<=?').all(now);
+    for (const item of due) {
+      if (now - item.next_at < 60_000) {
+        db.prepare('INSERT OR IGNORE INTO queue(reminder_id,due_at) VALUES (?,?)').run(item.id, item.next_at);
+      } else {
+        db.prepare("INSERT OR IGNORE INTO queue(reminder_id,due_at,status) VALUES (?,?,'missed')").run(item.id, item.next_at);
+      }
+      const interval = item.repeat_days * day;
+      if (interval) {
+        const next = item.next_at + (Math.floor((now-item.next_at)/interval)+1)*interval;
+        db.prepare('UPDATE reminders SET next_at=? WHERE id=?').run(next, item.id);
+      } else {
+        db.prepare('UPDATE reminders SET active=0 WHERE id=?').run(item.id);
+      }
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+}
+export async function deliver(db, provider) {
+  if (!provider.connected) return;
+  const item = db.prepare(`
+    SELECT q.id, r.group_id, r.message FROM queue q JOIN reminders r ON r.id=q.reminder_id
+    WHERE q.status='waiting' ORDER BY q.due_at LIMIT 1
+  `).get();
+  if (!item) return;
+  const group = db.prepare('SELECT active FROM groups WHERE id=?').get(item.group_id);
+  if (!group?.active) {
+    db.prepare("UPDATE queue SET status='cancelled' WHERE id=? AND status='waiting'").run(item.id);
+    return;
+  }
+  const claim = db.prepare("UPDATE queue SET status='sending' WHERE id=? AND status='waiting'").run(item.id);
+  if (!claim.changes) return;
+  let status = 'sent';
+  try {
+    await provider.send(item.group_id, item.message);
+  } catch {
+    status = 'uncertain';
+  }
+  db.prepare('UPDATE queue SET status=? WHERE id=?').run(status, item.id);
+}

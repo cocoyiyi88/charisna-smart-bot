@@ -1,0 +1,21 @@
+appId: id.charisna.smartbot
+productName: Charisna Smart Bot
+directories:
+  output: release
+files:
+  - desktop/**/*
+  - server/**/*
+  - dist/**/*
+  - package.json
+win:
+  target:
+    - nsis
+    - portable
+  signAndEditExecutable: false
+nsis:
+  oneClick: true
+  perMachine: false
+  allowElevation: false
+  artifactName: Charisna-Smart-Bot-Setup.exe
+portable:
+  artifactName: Charisna-Smart-Bot-Portable.exe

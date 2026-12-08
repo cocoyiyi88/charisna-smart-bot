@@ -1,0 +1,60 @@
+import { DatabaseSync } from 'node:sqlite';
+export const SCHEMA_VERSION=1;
+export function openStore(path) {
+  const db = new DatabaseSync(path);
+  try {
+  db.exec(`
+    PRAGMA foreign_keys = ON;
+    PRAGMA journal_mode = WAL;
+    PRAGMA busy_timeout = 5000;
+    BEGIN IMMEDIATE;
+    CREATE TABLE IF NOT EXISTS users (id INTEGER PRIMARY KEY CHECK(id=1), name TEXT NOT NULL, password TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS groups (id TEXT PRIMARY KEY, name TEXT NOT NULL, active INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS reminders (
+      id INTEGER PRIMARY KEY, title TEXT NOT NULL, group_id TEXT NOT NULL REFERENCES groups,
+      message TEXT NOT NULL, next_at INTEGER NOT NULL, repeat_days INTEGER NOT NULL, active INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS queue (
+      id INTEGER PRIMARY KEY, reminder_id INTEGER NOT NULL REFERENCES reminders ON DELETE RESTRICT,
+      due_at INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'waiting',
+      UNIQUE(reminder_id, due_at)
+    );
+    CREATE INDEX IF NOT EXISTS queue_status ON queue(status, due_at);
+    CREATE TABLE IF NOT EXISTS homestay_groups (
+      group_id TEXT PRIMARY KEY REFERENCES groups, paused INTEGER NOT NULL DEFAULT 0,
+      start_minute INTEGER NOT NULL DEFAULT 420, follow_minute INTEGER NOT NULL DEFAULT 660,
+      check_minute INTEGER NOT NULL DEFAULT 840, report_minute INTEGER NOT NULL DEFAULT 1020
+    );
+    CREATE TABLE IF NOT EXISTS homestay_members (
+      group_id TEXT NOT NULL REFERENCES homestay_groups, sender TEXT NOT NULL, owner INTEGER NOT NULL,
+      PRIMARY KEY(group_id,sender)
+    );
+    CREATE TABLE IF NOT EXISTS homestay_tasks (
+      group_id TEXT NOT NULL REFERENCES homestay_groups, day TEXT NOT NULL, title TEXT NOT NULL,
+      checklist TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'menunggu', PRIMARY KEY(group_id,day)
+    );
+    CREATE TABLE IF NOT EXISTS homestay_holidays (
+      group_id TEXT NOT NULL REFERENCES homestay_groups, day TEXT NOT NULL, PRIMARY KEY(group_id,day)
+    );
+    CREATE TABLE IF NOT EXISTS homestay_history (
+      id INTEGER PRIMARY KEY, group_id TEXT NOT NULL, day TEXT NOT NULL,
+      sender TEXT NOT NULL, status TEXT NOT NULL, note TEXT NOT NULL, at INTEGER NOT NULL,
+      FOREIGN KEY(group_id,day) REFERENCES homestay_tasks
+    );
+    CREATE TABLE IF NOT EXISTS homestay_commands (
+      group_id TEXT NOT NULL REFERENCES homestay_groups, event_id TEXT NOT NULL, at INTEGER NOT NULL,
+      PRIMARY KEY(group_id,event_id)
+    );
+    CREATE TABLE IF NOT EXISTS homestay_queue (
+      id INTEGER PRIMARY KEY, group_id TEXT NOT NULL REFERENCES homestay_groups, day TEXT NOT NULL,
+      kind TEXT NOT NULL, message TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'waiting',
+      UNIQUE(group_id,day,kind)
+    );
+    CREATE TABLE IF NOT EXISTS backup_history (created INTEGER PRIMARY KEY, filename TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS audit (id INTEGER PRIMARY KEY, time INTEGER NOT NULL, action TEXT NOT NULL, target TEXT NOT NULL);
+    PRAGMA user_version = 1;
+    COMMIT;
+  `);
+  } catch(error) { db.close(); throw error; }
+  return db;
+}
