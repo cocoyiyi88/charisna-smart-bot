@@ -38,7 +38,8 @@ function summary(db,group,now,month=false) {
   return (month?'Rekap bulanan':'Rekap mingguan')+' '+start+' s.d. '+dateKey(now)+'\n'+
     (totals.map(item=>item.status+': '+item.n).join('\n') || 'Belum ada pekerjaan tercatat.');
 }
-export function homestayDue(db,now=Date.now()) {
+export function homestayDue(db,now=Date.now(),options={}) {
+  if (options?.pairingOnly || options?.sendAllowed===false) return [];
   const date=localDate(now);
   const minute=date.getUTCHours()*60+date.getUTCMinutes();
   const weekday=date.getUTCDay();
@@ -59,7 +60,7 @@ export function homestayDue(db,now=Date.now()) {
   return jobs;
 }
 export async function deliverHomestay(db,provider) {
-  if (!provider.connected) return;
+  if (!provider?.connected || provider.pairingOnly || provider.canSend===false) return;
   const item=db.prepare(`SELECT q.*,
     g.active AND NOT h.paused AND NOT EXISTS(SELECT 1 FROM homestay_holidays x WHERE x.group_id=q.group_id AND x.day=q.day) AND
     (q.kind='weekly' OR NOT EXISTS(SELECT 1 FROM homestay_tasks t WHERE t.group_id=q.group_id AND t.day=q.day AND t.status='selesai')) AS allowed
@@ -72,10 +73,12 @@ export async function deliverHomestay(db,provider) {
   }
   if (!db.prepare("UPDATE homestay_queue SET status='sending' WHERE id=? AND status='waiting'").run(item.id).changes) return;
   let status='sent';
-  try {await provider.send(item.group_id,item.message);} catch {status='uncertain';}
+  try {await provider.send(item.group_id,item.message);}
+  catch (error) {status=error?.code==='PAIRING_ONLY_BLOCKED'?'waiting':'uncertain';}
   db.prepare('UPDATE homestay_queue SET status=? WHERE id=?').run(status,item.id);
 }
-export function routeCommand(db,event,now=Date.now()) {
+export function routeCommand(db,event,now=Date.now(),options={}) {
+  if (options?.pairingOnly || options?.sendAllowed===false) return null;
   const {id,group,sender,text='',fromMe}=event;
   const match=/^!(\w+)(?:\s+([\s\S]*))?$/.exec(text.trim());
   if (fromMe || !id || !match || !commands.includes(match[1])) return null;

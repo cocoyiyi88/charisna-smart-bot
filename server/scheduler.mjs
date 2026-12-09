@@ -1,6 +1,7 @@
 import { renderReminder } from './templates.mjs';
 const day = 86_400_000;
-export function fillQueue(db, now = Date.now()) {
+export function fillQueue(db, now = Date.now(), options = {}) {
+  if (options?.pairingOnly || options?.sendAllowed === false) return;
   db.exec('BEGIN IMMEDIATE');
   try {
     const due = db.prepare('SELECT r.* FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.active=1 AND g.active=1 AND r.next_at<=?').all(now);
@@ -25,7 +26,7 @@ export function fillQueue(db, now = Date.now()) {
   }
 }
 export async function deliver(db, provider) {
-  if (!provider.connected) return;
+  if (!provider?.connected || provider.pairingOnly || provider.canSend === false) return;
   const item = db.prepare(`
     SELECT q.id, q.due_at, r.group_id, r.message, EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM queue q JOIN reminders r ON r.id=q.reminder_id
     WHERE q.status='waiting' ORDER BY q.due_at LIMIT 1
@@ -44,8 +45,8 @@ export async function deliver(db, provider) {
     const attachment=db.prepare('SELECT mime,name,content FROM reminder_attachments WHERE reminder_id=(SELECT reminder_id FROM queue WHERE id=?)').get(item.id);
     if (attachment) await provider.send(item.group_id,message,attachment);
     else await provider.send(item.group_id,message);
-  } catch {
-    status = 'uncertain';
+  } catch (error) {
+    status = error?.code === 'PAIRING_ONLY_BLOCKED' ? 'waiting' : 'uncertain';
   }
   db.prepare('UPDATE queue SET status=? WHERE id=?').run(status, item.id);
 }

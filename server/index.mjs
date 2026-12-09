@@ -22,7 +22,7 @@ import { acceptWhatsAppPhoto } from './whatsapp-photos.mjs';
 import { groupsFor, permits, saveAdminGrants, staffAccess } from './permissions.mjs';
 import { hashPassword, verifyPassword, sessionManager } from './auth.mjs';
 
-const {mode,data,port,profile,provider:providerKind}=settings.runtime();
+const {mode,data,port,profile,provider:providerKind,pairingOnly,sendAllowed}=settings.runtime();
 mkdirSync(data,{recursive:true});
 const root = resolve(process.env.CHARISNA_WEB || 'dist');
 const media = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml' };
@@ -34,9 +34,25 @@ catch {
   console.error(networkError);
 }
 let networkServer;
-const provider = providerKind==='whatsapp' ? createWhatsApp(join(data,'whatsapp'),event=>restoring?null:routeCommand(db,event),
-  (event,download)=>acceptWhatsAppPhoto(db,event,download,()=>!restoring && !stopping)) :
-  providerKind==='mock' ? createMockWhatsApp() : {status:'disconnected',connected:false,stop(){}};
+const provider = providerKind==='whatsapp'
+  ? createWhatsApp(
+      join(data,'whatsapp'),
+      event=>(restoring || pairingOnly || !sendAllowed)?null:routeCommand(db,event,Date.now(),{pairingOnly,sendAllowed}),
+      (event,download)=>(restoring || stopping || pairingOnly || !sendAllowed)?Promise.resolve(false):acceptWhatsAppPhoto(db,event,download,()=>!restoring && !stopping && !pairingOnly && sendAllowed),
+      {deliveryMode:'live'}
+    )
+  : providerKind==='pairing'
+    ? createWhatsApp(join(data,'whatsapp'),null,null,{deliveryMode:'pairing'})
+    : providerKind==='mock' || providerKind==='mock-pairing'
+      ? createMockWhatsApp({pairingOnly})
+      : {
+          status:'disconnected',
+          connected:false,
+          pairingOnly:false,
+          canSend:false,
+          stop(){},
+          async send(){throw Object.assign(new Error('Pengiriman WhatsApp tidak aktif.'),{code:'WHATSAPP_DISABLED',status:409});}
+        };
 let restoring=false;
 let stopping=false;
 let storage=null;
@@ -90,7 +106,7 @@ function changeReminderStatus(body,actor) {
 }
 async function api(req,res,path,local) {
   const method = req.method;
-  if (local && method==='GET' && path==='/api/health') return {pid:process.pid, heartbeat, profile, ready:!!db};
+  if (local && method==='GET' && path==='/api/health') return {pid:process.pid, heartbeat, profile, ready:!!db, provider:providerKind, pairingOnly, sendAllowed};
   if (!db) fail(503,'Database tidak tersedia. Periksa log worker dan backup sebelum pemulihan.');
   const owner = db.prepare('SELECT * FROM users WHERE id=1').get();
   const actor=access(req);
@@ -151,7 +167,7 @@ async function api(req,res,path,local) {
   if (actor.role!=='owner') fail(403,'Fitur khusus Owner.');
   if (method==='GET' && path==='/api/dashboard') {
     return {
-      diagnostics:{mode,provider:providerKind,data,database:join(data,'charisna.sqlite'),schema:SCHEMA_VERSION}, network:network ? await network.details() : null, networkError, mock:!!provider.mock, whatsapp:provider.status, lastConnected:provider.lastConnected,
+      diagnostics:{mode,provider:providerKind,data,database:join(data,'charisna.sqlite'),schema:SCHEMA_VERSION,pairingOnly,sendAllowed}, network:network ? await network.details() : null, networkError, mock:!!provider.mock, whatsapp:provider.status, lastConnected:provider.lastConnected,
       qr:provider.qr ? await QRCode.toDataURL(provider.qr) : null,
       groups:db.prepare('SELECT * FROM groups ORDER BY name').all(),
       backupCatalog:backups.list(),
@@ -203,10 +219,11 @@ async function api(req,res,path,local) {
       break;
     }
     case '/api/connect':
+      if (!local) fail(403,'Penautan WhatsApp hanya tersedia dari laptop server.');
       if (body.acknowledge!==true) fail(400,'Konfirmasi informasi koneksi.');
       if (providerKind==='disabled') fail(409,'WhatsApp nyata belum disetujui oleh Owner.');
       await provider.connect();
-      audit('Koneksi WhatsApp diminta');
+      audit(pairingOnly?'Koneksi WhatsApp diminta (Pairing Only)':'Koneksi WhatsApp diminta');
       break;
     case '/api/sync': {
       if (!provider.connected) fail(409,'Hubungkan provider terlebih dahulu.');
@@ -423,9 +440,9 @@ server.listen(port,'127.0.0.1',async () => {
     try {const disk=statfsSync(data);storage={free:disk.bavail*disk.bsize,total:disk.blocks*disk.bsize};}
     catch {storage=null;}
     running=(async()=>{
-      if (providerKind!=='disabled') {
-        fillQueue(db);
-        homestayDue(db);
+      if (providerKind!=='disabled' && !pairingOnly && sendAllowed) {
+        fillQueue(db,Date.now(),{pairingOnly,sendAllowed});
+        homestayDue(db,Date.now(),{pairingOnly,sendAllowed});
         await deliver(db,provider);
         await deliverHomestay(db,provider);
       }
@@ -437,7 +454,7 @@ server.listen(port,'127.0.0.1',async () => {
       heartbeat=Date.now();
     })().catch(error=>console.error('Worker gagal:',error.code || error.name)).finally(()=>{running=undefined;});
   },2000);
-  if (providerKind==='whatsapp' && existsSync(join(data,'whatsapp','creds.json'))) void provider.connect();
+  if ((providerKind==='whatsapp' || providerKind==='pairing') && existsSync(join(data,'whatsapp','creds.json'))) void provider.connect();
   console.log('Charisna Smart Bot: http://127.0.0.1:'+port);
 });
 function shutdown(code=0) {

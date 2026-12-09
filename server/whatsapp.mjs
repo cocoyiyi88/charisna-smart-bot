@@ -1,26 +1,53 @@
 import { photoLimit } from './whatsapp-photos.mjs';
 
-export function createWhatsApp(directory, handleCommand, handlePhoto) {
+export function createWhatsApp(directory, handleCommand, handlePhoto, options = {}) {
+  const deliveryMode = options.deliveryMode ?? 'pairing';
+  if (!['pairing', 'live'].includes(deliveryMode)) {
+    throw new Error('Mode pengiriman WhatsApp tidak valid.');
+  }
+  const canSend = deliveryMode === 'live';
+  const pairingOnly = !canSend;
+  const loadBaileys = options.loadBaileys || (() => import('@whiskeysockets/baileys'));
+  const reconnectDelay = options.reconnectDelay || (count => Math.min(120_000, 2000 * 2 ** count));
+
   let socket, timer, retries = 0, generation = 0;
-  let downloading=0;
+  let downloading = 0;
+
+  function assertSendAllowed() {
+    if (pairingOnly || !canSend) {
+      throw Object.assign(new Error('Pengiriman WhatsApp diblokir pada mode Pairing Only.'), {
+        code: 'PAIRING_ONLY_BLOCKED',
+        status: 403
+      });
+    }
+  }
+
+  async function sendGuarded(targetSocket, jid, payload) {
+    assertSendAllowed();
+    if (!targetSocket || !provider.connected) throw new Error('WhatsApp terputus.');
+    return targetSocket.sendMessage(jid, payload);
+  }
+
   const provider = {
     status: 'disconnected',
     qr: null,
     lastConnected: null,
     get connected() { return this.status === 'connected'; },
+    get pairingOnly() { return pairingOnly; },
+    get canSend() { return canSend; },
     async connect() {
       if (['connected','connecting','reconnecting','qr'].includes(this.status)) return;
       this.status = 'connecting';
       const attempt = ++generation;
       try {
-        const { default: makeSocket, useMultiFileAuthState, DisconnectReason, downloadContentFromMessage } = await import('@whiskeysockets/baileys');
+        const { default: makeSocket, useMultiFileAuthState, DisconnectReason, downloadContentFromMessage } = await loadBaileys();
         const { state, saveCreds } = await useMultiFileAuthState(directory);
         if (attempt !== generation) return;
         const silent = { level:'silent', trace(){}, debug(){}, info(){}, warn(){}, error(){}, fatal(){}, child(){return this;} };
         socket = makeSocket({ auth: state, logger: silent, markOnlineOnConnect:false });
         const current = socket;
         socket.ev.on('messages.upsert', ({type,messages}) => {
-          if (type!=='notify' || socket!==current || !handleCommand) return;
+          if (type!=='notify' || socket!==current || pairingOnly || !canSend) return;
           for (const message of messages) {
             const key=message.key;
             if (!key.remoteJid?.endsWith('@g.us') || !key.participant || key.fromMe) continue;
@@ -31,7 +58,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto) {
               const event={id:key.id,group:key.remoteJid,sender:key.participant,caption:image.caption,mime:image.mimetype,
                 sentAt:Number(message.messageTimestamp)*1000};
               void handlePhoto(event,async()=>{
-                if (current!==socket) return null;
+                if (current!==socket || pairingOnly || !canSend) return null;
                 const stream=await downloadContentFromMessage(image,'image',{options:{signal:AbortSignal.timeout(12000)}});
                 const chunks=[];
                 let bytes=0;
@@ -44,10 +71,11 @@ export function createWhatsApp(directory, handleCommand, handlePhoto) {
               }).catch(()=>{}).finally(()=>{downloading--;});
               continue;
             }
+            if (!handleCommand) continue;
             const text=message.message?.conversation || message.message?.extendedTextMessage?.text || '';
             try {
               const answer=handleCommand({id:key.id,group:key.remoteJid,sender:key.participant,text,fromMe:key.fromMe});
-              if (answer) void current.sendMessage(key.remoteJid,{text:answer}).catch(()=>{});
+              if (answer) void sendGuarded(current,key.remoteJid,{text:answer}).catch(()=>{});
             } catch {
               // Do not log group content or WhatsApp identifiers.
             }
@@ -73,7 +101,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto) {
               return;
             }
             this.status='reconnecting';
-            timer=setTimeout(() => { this.status='disconnected'; void this.connect(); }, Math.min(120_000, 2000*2**retries++));
+            timer=setTimeout(() => { this.status='disconnected'; void this.connect(); }, reconnectDelay(retries++));
           }
         });
       } catch {
@@ -96,13 +124,16 @@ export function createWhatsApp(directory, handleCommand, handlePhoto) {
       }));
     },
     async send(id,text,attachment) {
+      assertSendAllowed();
       if (!this.connected) throw new Error('WhatsApp terputus.');
-      if (!attachment) await socket.sendMessage(id,{text});
+      let payload;
+      if (!attachment) payload={text};
       else if (attachment.mime==='application/pdf') {
-        await socket.sendMessage(id,{document:Buffer.from(attachment.content),mimetype:attachment.mime,fileName:attachment.name,caption:text});
+        payload={document:Buffer.from(attachment.content),mimetype:attachment.mime,fileName:attachment.name,caption:text};
       } else {
-        await socket.sendMessage(id,{image:Buffer.from(attachment.content),mimetype:attachment.mime,caption:text});
+        payload={image:Buffer.from(attachment.content),mimetype:attachment.mime,caption:text};
       }
+      await sendGuarded(socket,id,payload);
     }
   };
   return provider;
