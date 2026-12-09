@@ -2,7 +2,7 @@
 
 ## A. Project Identity
 
-Validasi operasional melanjutkan checkpoint `2f8f78627cf00a8fb00903c47d2367bd45530072` pada 10 Desember 2026. Owner mengizinkan reboot, penautan WhatsApp melalui QR dan sinkronisasi grup Khusus. Pengiriman pesan nyata belum diizinkan.
+Validasi operasional melanjutkan checkpoint `2f8f78627cf00a8fb00903c47d2367bd45530072` pada 10 Desember 2026. Owner mengizinkan reboot, penautan WhatsApp melalui QR dan sinkronisasi grup Khusus. Pengiriman pesan nyata belum diizinkan. Perubahan sesi hanya dokumentasi. Checkpoint pra-reboot `65b1b6e`.
 
 - Charisna Smart Bot kandidat 1.0.0-rc.1. Upgrade produksi 10 Desember 2026 sekitar 02.27 WIB. Checkout `D:\Charisna Smart Bot`, branch `develop`, [repository private](https://github.com/cocoyiyi88/charisna-smart-bot).
 - Baseline sesi `7021c0909d95bb9cb055f9e47fa6cc6e56577f41`. Perubahan peran `b2af6fb227990e31be741bfb02b98d79e3fb6b2d`, paket startup terpasang `81e2b626d6a3fde78445d4291693b365698757a1`. SHA laporan terlihat di [branch develop](https://github.com/cocoyiyi88/charisna-smart-bot/tree/develop).
@@ -39,12 +39,14 @@ Preflight reboot kandidat terbaru lulus. Database aktif dan dua snapshot skema 4
 | Upgrade produksi dan login Owner lama | PASS | Installer 0, checksum terpasang cocok, login Owner berhasil di dashboard lokal |
 | UI Administrator aktif | PASS | Akun produksi menampilkan Peran awal dan petunjuk Atur izin Administrator. Tidak membuat akun produksi baru. Eskalasi dan pembatasan grup diuji di fixture |
 | Pasca-upgrade worker, watchdog dan HTTPS | PASS | Satu worker, dua task Tailscale Running, HTTPS sesi 200 dan dashboard tanpa sesi 401. Serve lama 302 dengan hash identik |
-| Logon Windows dengan kandidat terbaru | NOT TESTED | Login item aktif dan peluncuran manual aplikasi lulus. Owner menunda reboot |
+| Logon Windows dengan kandidat terbaru | PASS | Boot 02.36.51 WIB, desktop 02.42.28 dengan `--startup-minimized`, worker 02.42.33. Selisih pembuatan proses 5,4 detik. Tidak ada jendela dialog yang terlihat saat pemeriksaan. Worker berjalan tanpa jendela dashboard |
+| Worker, watchdog, bridge dan data setelah logon | PASS | Worker 9056, heartbeat aktif, tepat satu listener pada tiap port loopback 4317 dan 4319, dua task Running. Empat belas komponen data/sesi cocok dan backup terpelihara |
+| Klien Tailscale utama dan uji HTTPS dari laptop | FAIL | Daemon berulang ke `NoState`, tanpa alamat/peta tailnet. DNS hostname lama dan Charisna gagal dari laptop. Node khusus Online di konsol |
 | Startup dan pemulihan node Tailscale | PASS | Restart task host memulihkan HTTP 200 dalam 22,2 detik. PID worker tetap sama. Serve lama HTTP 302 selama dan setelah restart. Konfigurasi Serve identik |
 | Reboot, bridge dan host | PASS | Boot baru 01.20.11 WIB, kedua task Running, satu worker PID 10828, watchdog PID 1100, HTTPS sesi 200 dan dashboard tanpa sesi 401, Serve lama 302 dan hash konfigurasi tetap sama |
 | Startup GUI pada reboot | FAIL | Owner melihat dialog startup pada paket terpasang. Worker akhirnya tersedia. Perbaikan source belum dipasang dan perlu diuji kembali pada reboot terjadwal |
-| Infinix dan MatePad | BLOCKED | Infinix dilaporkan gagal. Dari laptop, tidak terlihat peer Android. Belum tersedia status VPN/perangkat atau galat browser dari HP |
-| Pairing WhatsApp nyata | BLOCKED | Owner memilih grup Khusus, dan ditemukan satu grup aktif yang cocok. Jendela penautan dan izin kirim belum diberikan |
+| PC, Infinix dan MatePad setelah reboot | PENDING | PC lulus sebelum reboot. Infinix sebelumnya gagal dan MatePad belum diuji. Perlu hasil klien fisik aktual |
+| Pairing WhatsApp nyata | BLOCKED | Izin penautan sudah ada. Gate reboot/jaringan belum lulus. Kedua antrean kosong dan provider produksi tetap disabled |
 | Soak 24 jam | PASS | Bukti terdahulu berlaku untuk paket sebelumnya. Source worker dan scheduler tidak berubah. Soak tidak diulang atau diklaim untuk paket baru |
 
 ## E. Deployment & Release
@@ -58,18 +60,18 @@ Preflight reboot kandidat terbaru lulus. Database aktif dan dua snapshot skema 4
 ## F. Current Project Status
 
 - **COMPLETED & VERIFIED**. Kecocokan runtime dengan kandidat soak, integritas backup, regresi UI dan role, build dan smoke terisolasi, startup terkonfigurasi, serta pemulihan node.
-- **IMPLEMENTED BUT NOT VERIFIED**. Startup otomatis pada logon Windows untuk paket baru.
-- **IN PROGRESS**. Verifikasi gerbang operasional RC lintas perangkat.
+- **IMPLEMENTED BUT NOT VERIFIED**. Akses perangkat seluler dan penautan tanpa pengiriman.
+- **IN PROGRESS**. Diagnosis klien Tailscale Windows serta verifikasi lintas perangkat.
 - **PENDING**. Role pada lingkungan aktif, rilis RC.1 dan Stable.
 - **BLOCKED**. Bukti perangkat seluler, penautan WhatsApp nyata, serta penyelesaian temuan audit tooling.
-- **REQUIRES OWNER ACTION**. Laporkan hasil Infinix dan MatePad. Tentukan jendela penautan untuk grup Khusus. Reboot berikutnya masih ditunda.
+- **REQUIRES OWNER ACTION**. Uji ulang dari PC, Infinix dan MatePad. Scan QR setelah mode tanpa kirim siap dan gerbang reboot/jaringan lulus.
 
 ## G. Outstanding Issues
 
 - P1. Infinix belum dapat membuka dashboard. PC dan laptop menjangkau HTTPS. Verifikasi aplikasi Tailscale tersambung ke tailnet yang sama, lalu bedakan DNS, timeout dan HTTP. Tidak perlu mengubah firewall atau Serve.
 - P1. Soak PASS melekat pada artefak sebelumnya. Backend, watchdog dan scheduler kandidat baru identik dengan baseline sumber, sedangkan startup GUI dan petunjuk Administrator berubah.
-- P1. Startup GUI paket lama sempat menampilkan dialog timeout. Paket baru terpasang dan terbuka lewat shortcut. Uji login Windows/reboot dengan paket baru masih tertunda atas pilihan Owner.
-- P1. WhatsApp nyata belum diuji. Grup Khusus sudah ditetapkan. Periksa lagi risiko balasan dan jadwal sebelum sesi QR dengan izin terpisah.
+- P0. Klien Tailscale Windows utama belum memulihkan peta tailnet. `tailscale down/up` dan restart service resmi dijalankan, tetapi `NoState` kembali. HTTPS langsung ke endpoint koordinasi dan handshake diagnostik berhasil. Akar masalah daemon belum terisolasi. Tidak ada reset profil, perubahan Serve, atau perubahan firewall.
+- P1. Penautan grup Khusus ditahan sesuai urutan gerbang. Scheduler produksi terjaga dalam provider disabled dan antrean kosong. Mode penautan kelak juga harus menonaktifkan balasan perintah sebelum koneksi diaktifkan.
 - P2. Advisori tooling npm moderat masih perlu keputusan dan build ulang jika dependency diubah.
 
 ## H. Recommended Next Steps
@@ -85,4 +87,4 @@ Setelah perangkat seluler berhasil, apakah perubahan petunjuk UI cukup diuji den
 
 ## J. Ready-to-Copy Continuation Prompt
 
-> Review Charisna Smart Bot v1.0.0-rc.1 pada develop private cocoyiyi88/charisna-smart-bot. Baca docs/CODEX_HANDOVER.md. Kandidat startup 60 detik 81e2b626d6a3fde78445d4291693b365698757a1 sudah terpasang. Login Owner lama dan petunjuk Administrator terverifikasi, 14 komponen data/sesi cocok dan backup terpelihara. Satu worker, watchdog, HTTPS privat dan Serve lama sehat. Regresi 26/26, lint, typecheck, build serta smoke terpaket lulus. Owner menunda reboot. Lanjutkan uji logon kandidat saat diizinkan, Infinix/MatePad, serta penautan grup Khusus setelah izin terpisah. WhatsApp nyata tetap nonaktif. Pertahankan artefak soak, data dan endpoint. Tahan RC.1 hingga gerbang lulus.
+> Review Charisna Smart Bot v1.0.0-rc.1 pada develop private. Baca docs/CODEX_HANDOVER.md. Reboot kandidat 60 detik lulus untuk startup desktop, satu worker 4317, watchdog, bridge 4319 dan data. Regresi 26/26 dan backup skema 4 lulus. Host khusus csb-node Online di konsol, tetapi daemon Windows utama berulang ke NoState meski service direstart. Uji kembali dua URL dari PC bertailnet dan periksa Infinix/MatePad. Pertahankan identitas, Serve dan firewall. Pairing grup Khusus diizinkan tetapi menunggu gerbang jaringan, dan mode pairing harus menutup scheduler serta balasan perintah. WhatsApp nyata, Funnel, dan publikasi RC.1 tetap nonaktif. Pertahankan bukti soak.

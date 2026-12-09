@@ -1,5 +1,7 @@
 # Status Charisna Smart Bot
 
+Reboot kandidat terbaru pada 10 Desember 2026 meluluskan startup desktop, watchdog, worker dan bridge. Klien utama Tailscale mengalami NoState setelah reboot, meskipun node khusus Charisna tercatat Online pada konsol. Verifikasi ulang HTTPS dari PC serta perangkat seluler masih terbuka. RC.1 belum dirilis.
+
 Kandidat startup 60 detik sudah terpasang pada 10 Desember 2026. Login Owner lama, petunjuk Administrator, backup dan konfigurasi, satu worker dan HTTPS lulus pemeriksaan. Pengujian startup saat logon dengan paket terbaru ditunda bersama reboot. RC.1 masih menunggu pengujian perangkat seluler dan WhatsApp.
 
 Pada 10 Desember 2026, Codex PC melaporkan login Owner melalui HTTPS lulus di komputer utama. Pilihan peran awal memang Viewer dan Operator. Izin Administrator diberikan melalui tindakan pada akun yang sudah ada. Kandidat lokal baru memperjelas alur itu dan lulus uji terisolasi. Instalasi aktif masih memakai paket yang lulus soak. Perangkat seluler dan WhatsApp nyata masih menjadi gerbang pengujian.

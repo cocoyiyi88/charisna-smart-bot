@@ -65,3 +65,10 @@ Backup produksi pra-upgrade dibuat dengan SQLite Backup API di luar repository. 
 Konsol mengonfirmasi MagicDNS, HTTPS Certificates dan definisi Service dengan endpoint TCP 443. DNS privat mengembalikan alamat Service. Service belum mempunyai host dan koneksi HTTPS ke alamat Service mengalami timeout.
 
 Task Scheduler berhasil menjalankan bridge pada 127.0.0.1:4319. Permintaan langsung mendapat HTTP 403. Dengan header Serve simulasi, endpoint sesi mendapat HTTP 200 dan dashboard tanpa sesi Charisna mendapat HTTP 401. Worker produksi yang sudah ada tetap siap pada 127.0.0.1:4317. Pengujian ulang 24 tes otomatis lulus, termasuk pembatasan hak Administrator per grup. SHA-256 installer dan portable kandidat cocok dengan manifest. Uji sertifikat dan sesi login melalui Serve, perangkat fisik, dan persistensi setelah reboot masih terbuka.
+
+## Validasi logon kandidat 60 detik pada 10 Desember 2026
+
+- PASS. Boot 02.36.51 WIB. Desktop mulai 02.42.28 melalui login item dan worker dibuat 02.42.33 melalui watchdog. Satu worker dan satu bridge membuka port loopback masing-masing. Tidak terlihat dialog startup pada pemeriksaan. Worker siap tanpa jendela dashboard.
+- PASS. Database produksi serta backup skema 4 lolos integritas dan foreign key. Empat belas komponen data dan sesi cocok. Dua antrean nyata kosong, sedangkan deduplikasi dan pemulihan scheduler lulus dalam regresi mock. Seluruh 26 tes, lint, typecheck, build dan smoke lulus. Audit runtime npm bersih, audit tooling masih melaporkan 11 temuan moderat.
+- FAIL. Klien Tailscale utama berulang kembali ke NoState setelah up/down dan restart service yang diizinkan. Node khusus Charisna Online di konsol. DNS dan HTTPS Charisna serta Serve lama dari laptop belum pulih pada pemeriksaan. Konfigurasi Serve dan identitas tidak direset.
+- PENDING. Uji ulang HTTPS dari PC, Infinix dan MatePad. BLOCKED untuk pairing WhatsApp hingga gerbang jaringan lulus. Tidak ada pesan nyata, Funnel, APK, atau publikasi RC.
