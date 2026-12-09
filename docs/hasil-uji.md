@@ -84,3 +84,19 @@ Task Scheduler berhasil menjalankan bridge pada 127.0.0.1:4319. Permintaan langs
   - `CHARISNA_SOAK_SECONDS=15 node scripts/soak-mock.mjs`: `complete: true`, `samples: 8`, `unavailableSamples: 0`, `restarts: 0`, `sent: 4`, `missed: 0`, `duplicateOccurrences: 0`.
 - **PENDING di laptop Windows produksi:** Verifikasi runtime Tailscale PowerShell (`NoState`, `tailscale-ipn.exe`, `ForceDaemon`, `tailscale serve status`), eksekusi penuh `npm.cmd test` di Windows (termasuk `test/update-verifier.test.mjs`), `npm.cmd run package:win` + manifest `SHA256SUMS.txt` + smoke executable Windows, serta soak terarah 1–2 jam (`scripts/soak-pairing.mjs` dan `scripts/soak-mock.mjs`). Bukti soak 24 jam lama tetap terikat pada paket `f8f213f14905fe2ed8dc793e189b36642c4403de`.
 
+## Hardening Phase 3 & instrumentasi metrik Phase 6 (10 Desember 2026 — sandbox Linux)
+
+- **Commit hardening:** `3542159d5490e211837c7b4623b31e79b9ea134a` (`develop`).
+- **PASS — Hardening socket, proxy header, dan transisi live:**
+  - `server/whatsapp.mjs`: `socket.sendMessage` dan `socket.relayMessage` langsung dibungkus dengan penolak `PAIRING_ONLY_BLOCKED` saat socket dibuat dalam mode `pairing`, plus metrik `provider.sendCalls` yang hanya bertambah di `sendGuarded()`. Audit statis `rg -n "relayMessage|sendMessage|sendReceipt|readMessages" server/ desktop/ client/ scripts/` menunjukkan tidak ada jalur kirim keluar yang melewati guard.
+  - `scripts/tailscale-bridge.mjs` & `server/index.mjs`: setiap permintaan bridge menambahkan `x-charisna-proxy: tailscale-bridge`, dan `handle()` menurunkan `effectiveLocal = local && !hasProxyHeaders` sehingga permintaan berheader proxy/identitas jarak jauh (`X-Charisna-Proxy`, `X-Forwarded-For`, `X-Forwarded-Host`, `X-Forwarded-Proto`, `Forwarded`, `Tailscale-User-Login`) ditolak HTTP 403 untuk `/api/connect`, `/api/setup`, `/api/backup/restore`, `/api/system/maintenance`, dan `/api/health`.
+  - `server/scheduler.mjs` & `server/index.mjs`: `fillQueue(..., { notBefore })` memakai `workerStartedAt` saat mode `whatsapp` live sehingga pengingat yang terlewat selama mode pairing otomatis ditandai `missed` dan jadwal berikutnya dimajukan tanpa pengiriman massal.
+- **PASS — Verifikasi lengkap sandbox Linux (`3542159`):**
+  - `npm run lint`, `npm run typecheck`, `npm run build` (538 ms), `npm audit --omit=dev` (0 kerentanan runtime), `go test -count=1 -v ./...` (`0.020s`).
+  - `npm test`: **31** subtest total — **30 PASS, 0 FAIL, 1 SKIPPED** (`test/update-verifier.test.mjs` khusus PowerShell Windows), termasuk verifikasi blokir `relayMessage`/`sendMessage`, spoofing header proxy, transisi `notBefore`, dan default fail-closed env kosong.
+  - Smoke soak 15 detik memverifikasi metrik baru Phase 6 (`heartbeat`, `providerSendCalls`, `databaseIntegrity: { integrityCheck: "ok", foreignKeyViolations: 0 }`):
+    - `scripts/soak-pairing.mjs`: `complete: true`, `8` sampel, `0` gagal, `0` restart, `0` pelanggaran, `providerSendCalls: 0`, `queue` & `homestay_queue` tetap `waiting=1, sent=0`.
+    - `scripts/soak-mock.mjs`: `complete: true`, `8` sampel, `0` gagal, `0` restart, `providerSendCalls: 4`, `sent: 4`, `missed: 0`, `duplicateOccurrences: 0`.
+- **BLOCKED (Cloud VM) / PENDING (Laptop Windows):** Phase 1, Phase 2 (Tailscale `NoState`, Serve lama), Phase 4 PowerShell Windows test (`31/31`), Phase 5 (`package:win` + SHA-256 + smoke EXE 15 menit), Phase 6 (soak terarah **2 jam** pairing-only & **2 jam** mock normal di Windows), dan Phase 7 (upgrade produksi + QR pairing).
+
+
