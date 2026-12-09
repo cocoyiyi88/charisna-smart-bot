@@ -3,24 +3,25 @@ const { spawn } = require('node:child_process');
 const { openSync, closeSync, mkdirSync } = require('node:fs');
 const path = require('node:path');
 const { loginControl } = require('./startup.cjs');
+const { createWorkerStarter } = require('./worker-startup.cjs');
 
 const { data, port, profile, mode } = require('../server/runtime.cjs').runtime();
 const address = 'http://127.0.0.1:' + port;
 const releasePage = 'https://github.com/cocoyiyi88/charisna-smart-bot/releases';
-async function workerMatches() {
+async function workerState() {
   let response;
   try {response=await fetch(address+'/api/health',{signal:AbortSignal.timeout(1500)});}
-  catch {return false;}
-  if (!response.ok || (await response.json()).profile!==profile) {
+  catch {return 'absent';}
+  const state=response.ok ? await response.json() : null;
+  if (state?.profile!==profile) {
     throw new Error('Port digunakan worker dari versi atau profil lain. Tutup worker lama sebelum membuka dashboard ini.');
   }
-  return true;
+  return state.ready===true?'ready':'starting';
 }
 let window, tray;
 const startup=loginControl(app,{platform:process.platform,mode,portable:!!process.env.PORTABLE_EXECUTABLE_FILE});
 
-async function ensureServer() {
-  if (await workerMatches()) return;
+function launchWatchdog() {
   mkdirSync(data,{recursive:true});
   const log = openSync(path.join(data,'worker.log'),'a');
   try {
@@ -34,15 +35,11 @@ async function ensureServer() {
     worker.on('error',error=>console.error(error.message));
     worker.unref();
   } finally { closeSync(log); }
-  for (let attempt=0;attempt<40;attempt++) {
-    await new Promise(resolve=>setTimeout(resolve,250));
-    if (await workerMatches()) return;
-  }
-  throw new Error('Server tidak dapat dijalankan. Periksa worker.log.');
 }
+const ensureServer=createWorkerStarter({probe:workerState,launch:launchWatchdog});
 async function openDashboard() {
+  if (!window) await ensureServer();
   if (window) {window.show();window.focus();return;}
-  await ensureServer();
   Menu.setApplicationMenu(null);
   window=new BrowserWindow({
     width:1200,height:800,minWidth:460,
