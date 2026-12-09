@@ -17,7 +17,7 @@ Dashboard tetap tersedia pada `http://127.0.0.1:4317` di laptop server. Untuk pe
 }
 ```
 
-4. Jalankan `node scripts/tailscale-bridge.mjs <path-ke-bridge.json>` pada host Serve yang dapat mencapai worker lokal. Bridge mendengarkan pada `127.0.0.1:4319`. Setelah uji manual, atur bridge agar berjalan otomatis melalui mekanisme startup Windows yang dikelola admin.
+4. Jalankan bridge pada host Serve yang dapat mencapai worker lokal. Di Windows, task **Charisna Smart Bot Tailscale Bridge** menjalankan `node.exe` dengan path absolut ke skrip dan konfigurasi. Task berjalan dengan hak pengguna biasa saat pengguna masuk ke Windows. Atur satu instans dan tiga percobaan restart dengan jeda satu menit. Jalankan task dari Task Scheduler untuk verifikasi awal. Bridge hanya mendengarkan pada `127.0.0.1:4319`.
 5. Pada host bertag yang disetujui, jalankan perintah di bawah lalu setujui host di konsol Tailscale. Serve mengelola TLS, termasuk perpanjangan sertifikat. Periksa sertifikat di browser dan status Serve pada host setelah aktivasi. [Panduan HTTPS Tailscale](https://tailscale.com/docs/how-to/set-up-https-certificates)
 
 ```powershell
@@ -25,6 +25,8 @@ tailscale serve --service=svc:csb-server --https=443 http://127.0.0.1:4319
 ```
 
 Gunakan hostname khusus agar cookie sesi browser terpisah dari layanan lain. Simpan file konfigurasi dan material autentikasi hanya di laptop server. Konfigurasi ini memakai Serve privat tanpa Funnel maupun penerusan port router.
+
+Sebelum mengubah identitas host yang sudah melayani aplikasi lain, periksa dependensi pada identitas pengguna, aturan `autogroup:self`, atribut Funnel dan akses dari perangkat terkait. Untuk host bertag, pengguna yang membuka dashboard dari host itu sendiri dapat memakai URL localhost. [Dampak tag pada identitas perangkat](https://tailscale.com/docs/features/tags)
 
 ## Perangkat klien
 

@@ -59,3 +59,9 @@ CPU rata-rata 0,00762% per inti dan puncak 5,4502%, berdasarkan sampel. RSS mini
 Audit SQLite mock secara read-only menghasilkan integrity_check=ok, nol pelanggaran foreign key, dan snapshot otomatis mock lulus integritas. Seluruh 48 pengingat terjadwal memiliki kejadian antrean berstatus sent. Nol pending, uncertain, terlewat, atau kejadian ganda.
 
 Backup produksi pra-upgrade dibuat dengan SQLite Backup API di luar repository. Snapshot lulus pemeriksaan integritas dan foreign key. Paket kandidat membuka salinan snapshot terisolasi sebagai production dan menjalankan migrasi dari skema aktual 0 ke 4. Kredensial Owner, grup, dan pengingat dibandingkan tanpa mengeluarkan nilai pribadi dan semuanya sama. Uji ini tidak mengubah database aktif atau menguji login dengan kata sandi asli. Paket lokal lulus verifikasi ulang SHA-256. Pengujian dan persetujuan sesi aktif masih diperlukan sebelum tag RC.
+
+## Preflight Tailscale Serve
+
+Konsol mengonfirmasi MagicDNS, HTTPS Certificates dan definisi Service dengan endpoint TCP 443. DNS privat mengembalikan alamat Service. Service belum mempunyai host dan koneksi HTTPS ke alamat Service mengalami timeout.
+
+Task Scheduler berhasil menjalankan bridge pada 127.0.0.1:4319. Permintaan langsung mendapat HTTP 403. Dengan header Serve simulasi, endpoint sesi mendapat HTTP 200 dan dashboard tanpa sesi Charisna mendapat HTTP 401. Worker produksi yang sudah ada tetap siap pada 127.0.0.1:4317. Pengujian ulang 24 tes otomatis lulus, termasuk pembatasan hak Administrator per grup. SHA-256 installer dan portable kandidat cocok dengan manifest. Uji sertifikat dan sesi login melalui Serve, perangkat fisik, dan persistensi setelah reboot masih terbuka.
