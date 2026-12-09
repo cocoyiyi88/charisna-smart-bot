@@ -49,3 +49,13 @@ Akar masalah pencatat adalah sesi dashboard yang berlaku delapan jam, sedangkan 
 Uji singkat pencatat hasil perbaikan berdurasi 14,029 detik, mengirim 3 pesan mock, dengan 0 sampel gagal, restart, duplikasi antrean dan jadwal terlewat. Uji regresi mencakup HTTP 401 lalu login, kegagalan non-401, dan batas satu percobaan login ulang. Run baru 24 jam dimulai dari folder fixture terpisah; lokasi samples.jsonl dicatat di release/rc-soak-retry/stdout.log. Ringkasan belum tersedia pada saat pencatatan dokumen ini.
 
 Pengujian ulang paket memakai biner kandidat RC yang sudah ada. Checksum kedua executable, smoke HTTP, upgrade beta.2 di sandbox dan HTTPS LAN satu host lulus. Uji watchdog juga memverifikasi worker duplikat ditolak, akun fixture bertahan setelah crash dan worker tidak hidup kembali setelah penghentian pemeliharaan.
+
+## Soak RC.1 selesai — PASS
+
+Run mock pengganti berlangsung 86.400,014 detik pada 8–9 Desember 2026, mulai pukul 19.08.02 WIB. Ringkasan sama dengan keluaran runner. Terdapat 1.440 sampel valid, nol sampel gagal, dan jarak maksimum 60,139 detik. Worker memakai satu PID tanpa penurunan uptime. Uptime di sampel terakhir 86.367,315 detik, sekitar 35 detik sebelum percobaan berakhir. Nol restart teramati dan tidak ditemukan kejadian crash Node atau Charisna pada log Application Windows yang diperiksa.
+
+CPU rata-rata 0,00762% per inti dan puncak 5,4502%, berdasarkan sampel. RSS minimum/rata-rata/maksimum 69.013.504 / 78.674.961 / 81.821.696 byte. SQLite dan WAL bertambah 1.590.320 byte. Log worker tetap 43 byte. Ruang bebas disk berubah dari 37.248.798.720 menjadi 35.651.657.728 byte dan mencakup aktivitas lain pada volume tersebut.
+
+Audit SQLite mock secara read-only menghasilkan integrity_check=ok, nol pelanggaran foreign key, dan snapshot otomatis mock lulus integritas. Seluruh 48 pengingat terjadwal memiliki kejadian antrean berstatus sent. Nol pending, uncertain, terlewat, atau kejadian ganda.
+
+Backup produksi pra-upgrade dibuat dengan SQLite Backup API di luar repository. Snapshot lulus pemeriksaan integritas dan foreign key. Paket kandidat membuka salinan snapshot terisolasi sebagai production dan menjalankan migrasi dari skema aktual 0 ke 4. Kredensial Owner, grup, dan pengingat dibandingkan tanpa mengeluarkan nilai pribadi dan semuanya sama. Uji ini tidak mengubah database aktif atau menguji login dengan kata sandi asli. Paket lokal lulus verifikasi ulang SHA-256. Pengujian dan persetujuan sesi aktif masih diperlukan sebelum tag RC.

@@ -10,3 +10,5 @@ Gerbang ini berlaku sebelum tag RC. Gunakan installer kandidat yang checksum-nya
 6. Setelah izin WhatsApp nyata diberikan, cabut atau jeda semua target produksi yang tidak ikut uji. Pilih satu grup percobaan, pindai QR, periksa persistensi sesi dan reconnect. Minta izin terpisah sebelum mengirim teks atau lampiran nyata.
 
 Rollback: backup data schema 4 terbaru, hentikan worker, dan uji snapshot schema 3 sebelum upgrade di lokasi terisolasi. Beta.2 tidak membuka schema 4. Periksa pemulihan backup, login, dan antrean sebelum mengalihkan instalasi aktif. Sesi WhatsApp dan berkas lokal tetap pada profil produksi yang sama.
+
+Catatan preflight 9 Desember 2026. Snapshot produksi yang diverifikasi merupakan skema 0, sehingga untuk rollback gunakan snapshot skema aktual sebelum upgrade dan pasangan executable yang kompatibel. Kandidat telah membuka salinan snapshot sebagai production tanpa Setup Owner. Port 4317 masih ditempati worker lama yang meminta setup. Jangan membuat Owner baru di sana. Untuk sesi aktif, verifikasi kembali snapshot jika data berubah sejak pembuatannya dan hentikan worker lama hanya setelah Owner menyetujui jendela upgrade.
