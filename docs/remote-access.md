@@ -28,6 +28,16 @@ Gunakan hostname khusus agar cookie sesi browser terpisah dari layanan lain. Sim
 
 Sebelum mengubah identitas host yang sudah melayani aplikasi lain, periksa dependensi pada identitas pengguna, aturan `autogroup:self`, atribut Funnel dan akses dari perangkat terkait. Untuk host bertag, pengguna yang membuka dashboard dari host itu sendiri dapat memakai URL localhost. [Dampak tag pada identitas perangkat](https://tailscale.com/docs/features/tags)
 
+### Node tambahan pada Windows
+
+Gunakan `scripts/tsnet-host` bila identitas Tailscale laptop harus dipertahankan. Program membentuk node userspace `csb-node` dengan tag `tag:csb-host`. Tailscale menyediakan sertifikat HTTPS untuk Service `svc:csb-server`, lalu program meneruskan permintaan ke loopback 4319. Bridge dan worker tetap memakai proses terpisah. Jangan gunakan perintah `tailscale serve --service` pada klien Tailscale utama jika memakai node tambahan. [Cara resmi mendaftarkan tsnet sebagai host](https://tailscale.com/docs/features/tsnet/how-to/register-service)
+
+1. Bangun program untuk Windows dengan `go build -trimpath` di direktori `scripts/tsnet-host`. Gunakan versi Go yang memenuhi `go.mod`.
+2. Jalankan executable dengan `-state-dir` yang menunjuk ke direktori absolut di luar Git dan `-hostname` berisi FQDN Service. Ikuti alur login interaktif yang dicetak program atau gunakan auth key sekali pakai bertag dari konsol. Simpan state hanya pada laptop server. Jangan simpan auth key di perintah startup, repository, atau chat.
+3. Pastikan node baru masuk sebagai `csb-node` dengan `tag:csb-host`. Beri izin Service TCP 443 kepada akun yang ditentukan bila diperlukan, lalu setujui host baru di konsol. Pertahankan izin aplikasi lain. Bridge tetap memeriksa akun Tailscale yang ditentukan dan meneruskan pemeriksaan sesi serta izin aplikasi ke Charisna.
+4. Setelah enrolment, jalankan executable dari Task Scheduler pada login Windows dengan hak pengguna biasa dan restart otomatis. Task harus menggunakan executable, direktori state dan FQDN yang sama. Hentikan proses enrolment sebelum menjalankan task agar hanya satu instans yang membuka state tersebut.
+5. Untuk rollback, hentikan task host dan cabut persetujuan host Charisna. Dashboard lokal tetap dapat dibuka pada port 4317.
+
 ## Perangkat klien
 
 | Perangkat | Langkah |
