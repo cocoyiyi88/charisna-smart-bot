@@ -20,6 +20,8 @@ Gunakan !menu untuk melihat perintah. Owner per grup dapat memakai !botstatus, !
 
 ## LAN dan Tailscale
 
+Untuk Tailscale Serve dengan hostname HTTPS tersendiri, ikuti [panduan akses privat](remote-access.md).
+
 Loopback tetap aktif pada 127.0.0.1:4317. Pemilik dapat menambahkan listener HTTPS pada alamat privat yang terpasang di laptop:
 
 | Variabel | Isi |

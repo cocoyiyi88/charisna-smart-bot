@@ -25,3 +25,5 @@ Upgrade aktif dijadwalkan setelah hasil soak mock 24 jam tersedia. Instruksi pro
 Finalisasi menemukan kelemahan autentikasi pencatat soak. Run lama dihentikan terencana dan run 24 jam pengganti dimulai dari fixture baru dengan relogin HTTP 401. Fix ini hanya mengubah perangkat pengujian, bukan executable kandidat. Backup produksi dan upgrade aktif menunggu hasil lengkap.
 
 Soak mock pengganti 24 jam lulus pada 9 Desember 2026. Backup produksi pra-upgrade telah diverifikasi. Uji salinan snapshot asli lulus hingga skema 4. Database aktif dan worker lama tetap di tempatnya. Tag RC menunggu upgrade aktif, login Owner, verifikasi akses perangkat fisik, startup/reboot dengan izin, dan sesi WhatsApp terkontrol.
+
+Setelah upgrade RC.1 pada laptop server, Owner berhasil masuk dan satu worker produksi melayani dashboard pada loopback. Source bridge untuk Tailscale Serve dan panel akses privat tersedia di develop. Hostname HTTPS khusus masih menunggu Service dan host bertag yang disetujui admin tailnet. Sertifikat, akses klien fisik, pemulihan sambungan dan persistensi Serve setelah reboot masih menunggu pengujian. Lihat [panduan akses privat](docs/remote-access.md).

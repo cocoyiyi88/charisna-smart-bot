@@ -2,6 +2,7 @@ import { version } from '../package.json';
 import React, { useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './style.css';
+import { RemoteAccess, type DashboardNetwork } from './remote-access';
 import { Calendar } from './calendar';
 import { fileBase64 } from './file-reader';
 import { Templates, type Template } from './templates';
@@ -16,7 +17,7 @@ type Dashboard = {
   backupCatalog:{created:number;filename:string}[];
   accounts:Account[]; photos:Photo[];
   diagnostics:{mode:string;provider:string;data:string;database:string;schema:number};
-  mock:boolean; homestay:{group_id:string;name:string;paused:number}[]; tasks:{group_id:string;name:string;day:string;title:string;status:string;checklist:string}[]; holidays:{group_id:string;day:string}[]; network?:{url:string;qr:string}; networkError?:string;
+  mock:boolean; homestay:{group_id:string;name:string;paused:number}[]; tasks:{group_id:string;name:string;day:string;title:string;status:string;checklist:string}[]; holidays:{group_id:string;day:string}[]; network?:DashboardNetwork|null; networkError?:string;
   whatsapp:string; qr:string|null; lastConnected:number|null; groups:Group[]; reminders:Reminder[];
   queue:{id:number; title:string; due_at:number; group_name:string; status:string}[];
   audit:{id:number; time:number; action:string; target:string}[];
@@ -132,7 +133,8 @@ function App() {
       </div>}
       {page==='WhatsApp' && <section className="panel narrow"><div className="section-head"><h2>{data.mock?'Koneksi WhatsApp (mock)':'Koneksi WhatsApp'}</h2><span className={'status '+(data.whatsapp==='connected'?'good':'warn')}>{connection[data.whatsapp]}</span></div>
         {data.lastConnected && <p>Terakhir terhubung {time.format(data.lastConnected)} WIB</p>}
-        {data.qr ? <div><img className="qr" src={data.qr} alt="Kode QR untuk menghubungkan bot WhatsApp"/><p>Buka WhatsApp di ponsel, pilih Perangkat tertaut, lalu pindai kode ini.</p></div> :
+        {data.network?.mode==='tailscale' && data.whatsapp!=='connected' ? <p>Buka dashboard lokal di laptop server untuk menautkan WhatsApp.</p> :
+        data.qr ? <div><img className="qr" src={data.qr} alt="Kode QR untuk menghubungkan bot WhatsApp"/><p>Buka WhatsApp di ponsel, pilih Perangkat tertaut, lalu pindai kode ini.</p></div> :
         data.diagnostics.provider==='disabled' ? <p>Provider WhatsApp dijeda sampai Owner menyetujui pengaktifan.</p> : data.whatsapp==='connected' ? <button className="primary" onClick={()=>navigate('Grup')}>Kelola grup</button> : <>
           {data.mock ? <p>Mode simulasi memakai grup uji lokal tanpa koneksi ke WhatsApp.</p> : <p>Koneksi memakai provider tidak resmi. WhatsApp dapat membatasi atau memblokir akun yang tertaut.</p>}
           <label className="check"><input type="checkbox" checked={ack} onChange={e=>setAck(e.target.checked)}/>Saya memahami risiko koneksi.</label>
@@ -159,7 +161,7 @@ function App() {
         {data.queue.length ? <ul className="rows">{data.queue.map(q=><li key={q.id}><div><strong>{q.title}</strong><span>{q.group_name} · {time.format(q.due_at)} WIB</span></div><span className="status">{queueStatus[q.status]}</span></li>)}</ul>:<p className="empty">Belum ada pengiriman tercatat.</p>}</section>
       <section className="panel"><h2>Aktivitas</h2><ul className="rows">{data.audit.map(a=><li key={a.id}><div><strong>{a.action}</strong><span>{time.format(a.time)} WIB</span></div></li>)}</ul></section></div>}
       {page==='Sistem' && <section className="panel narrow"><h2>Server lokal</h2><p>Versi v{version} · <a href="https://github.com/cocoyiyi88/charisna-smart-bot/releases" target="_blank" rel="noreferrer">Periksa rilis GitHub</a></p><dl><div><dt>Uptime bot</dt><dd>{Math.floor(data.stats.uptime/60)} menit</dd></div><div><dt>RAM laptop</dt><dd>{(data.stats.ram/1073741824).toFixed(1)} / {(data.stats.totalRam/1073741824).toFixed(1)} GiB</dd></div><div><dt>RAM worker</dt><dd>{Math.round(data.stats.workerRss/1048576)} MiB</dd></div><div><dt>CPU worker</dt><dd>{data.stats.cpu===null?'Mengukur…':data.stats.cpu.toFixed(1)+'% dari satu inti'}</dd></div><div><dt>Disk data</dt><dd>{data.stats.storage ? (data.stats.storage.free/1073741824).toFixed(1)+' / '+(data.stats.storage.total/1073741824).toFixed(1)+' GiB tersedia' : 'Tidak tersedia'}</dd></div><div><dt>Database</dt><dd>SQLite · skema {data.diagnostics.schema}</dd></div><div><dt>Folder data</dt><dd>{data.diagnostics.data}</dd></div><div><dt>File database</dt><dd>{data.diagnostics.database}</dd></div><div><dt>Heartbeat</dt><dd>{time.format(data.stats.heartbeat)} WIB</dd></div><div><dt>Backup terakhir</dt><dd>{data.stats.lastBackup?time.format(data.stats.lastBackup):'Belum tercatat'}</dd></div></dl>
-      {data.networkError && <p role="status">{data.networkError}</p>}{data.network && <div><h3>Akses perangkat lain</h3><p>{data.network.url}</p><img className="qr" src={data.network.qr} alt="Kode QR alamat dashboard"/></div>}<div className="row-actions"><a href="/api/export?format=csv" download>Export CSV</a><a href="/api/export?format=json" download>Export JSON</a></div><button className="primary" disabled={busy} onClick={()=>void mutate('backup',{},'Backup database dibuat.')}>Buat backup</button><BackupCatalog items={data.backupCatalog} refreshed={refresh}/>{window.location.hostname==='127.0.0.1' && <Maintenance/>}</section>}
+      <RemoteAccess network={data.network} error={data.networkError}/><div className="row-actions"><a href="/api/export?format=csv" download>Export CSV</a><a href="/api/export?format=json" download>Export JSON</a></div><button className="primary" disabled={busy} onClick={()=>void mutate('backup',{},'Backup database dibuat.')}>Buat backup</button><BackupCatalog items={data.backupCatalog} refreshed={refresh}/>{window.location.hostname==='127.0.0.1' && <Maintenance/>}</section>}
       </>}
       </main>
     </div>
