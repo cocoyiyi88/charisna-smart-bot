@@ -1,5 +1,13 @@
 # Sesi RC bersama Owner
 
+## Pemeriksaan operasional 10 Desember 2026
+
+- Setelah reboot yang disetujui, masuk ke akun Windows pengelola Charisna. Catat waktu boot, PID worker dan induk watchdog, listener 4317, kedua task Tailscale, listener 4319 dan respons HTTPS Charisna serta Serve lama.
+- Untuk uji WhatsApp, Owner memilih satu grup percobaan terisolasi dan mengizinkan jendela penautan. Periksa kembali pengingat, antrean, dan kemungkinan balasan dari grup lain. Dari dashboard lokal, gunakan sesi yang masih valid atau Owner memindai QR bila diperlukan. Izin terpisah diperlukan sebelum pesan uji dikirim.
+- Di Infinix dan MatePad, pastikan Tailscale terbaru tersambung ke tailnet yang sama, perangkat muncul di Machines, dan browser memakai hostname HTTPS Service. Catat pesan browser jika gagal. Untuk galat DNS, periksa apakah perangkat memakai DNS Tailscale. Untuk timeout, bandingkan Wi-Fi dan data seluler. [Panduan Android](https://tailscale.com/docs/install/android) · [Diagnosis DNS](https://tailscale.com/docs/reference/troubleshooting/resolve-domain-names-failure)
+
+## Prosedur upgrade dan rollback
+
 Gerbang ini berlaku sebelum tag RC. Gunakan installer kandidat yang checksum-nya cocok dengan manifest. Aset kandidat belum ditandatangani.
 
 1. Tentukan jadwal sebelum menyentuh instalasi aktif. Periksa versi, schema, direktori data, profil production dan port. Periksa integritas backup SQLite. Simpan snapshot aktif dan lokasi pemulihan.

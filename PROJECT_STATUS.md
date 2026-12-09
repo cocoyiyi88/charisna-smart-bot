@@ -1,5 +1,7 @@
 # Status Charisna Smart Bot
 
+Pada 10 Desember 2026, Codex PC melaporkan login Owner melalui HTTPS lulus di komputer utama. Pilihan peran awal memang Viewer dan Operator. Izin Administrator diberikan melalui tindakan pada akun yang sudah ada. Kandidat lokal baru memperjelas alur itu dan lulus uji terisolasi. Instalasi aktif masih memakai paket yang lulus soak. Perangkat seluler dan WhatsApp nyata masih menjadi gerbang pengujian.
+
 Pre-release terbaru adalah [v1.0.0-beta.2](https://github.com/cocoyiyi88/charisna-smart-bot/releases/tag/v1.0.0-beta.2), dari commit 6734651bc48688c7b6df7d82481f8770c8ac992b. Paket installer dan portable unsigned telah diperiksa dengan SHA-256. Develop meneruskan pekerjaan RC dengan validasi sertifikat HTTPS.
 
 ## Perubahan beta.2

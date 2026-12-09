@@ -29,7 +29,13 @@ test('loopback setup, session, guarded API, and backup', async () => {
     ]);
     assert.match(ready,/127\.0\.0\.1/);
     const base='http://127.0.0.1:'+port;
-    assert.match(await (await fetch(base)).text(),/Charisna Smart Bot/);
+    const page=await (await fetch(base)).text();
+    assert.match(page,/Charisna Smart Bot/);
+    const asset=page.match(/src="(\/assets\/[^"]+\.js)"/)?.[1];
+    assert.ok(asset,'Dashboard harus menyertakan bundle JavaScript.');
+    const bundle=await (await fetch(base+asset)).text();
+    assert.ok(bundle.includes('Peran awal') && bundle.includes('Untuk memberi akses Administrator'),
+      'Dashboard harus menjelaskan peran awal dan penetapan Administrator.');
     const call=(path,body,cookie)=>fetch(base+'/api/'+path,{
       method:body===undefined?'GET':'POST',
       headers:{...(cookie?{cookie}:{}),...(body!==undefined?{'Content-Type':'application/json'}:{})},
@@ -121,9 +127,13 @@ test('loopback setup, session, guarded API, and backup', async () => {
     const delegated=await call('login',{username:operator.username,password:operator.password});
     assert.equal(delegated.status,200);
     const delegatedCookie=delegated.headers.get('set-cookie').split(';')[0];
+    assert.equal((await (await call('session',undefined,delegatedCookie)).json()).role,'administrator');
     const delegatedWorkspace=await (await call('workspace',undefined,delegatedCookie)).json();
     assert.equal(delegatedWorkspace.reminders[0].canEdit,true);
     assert.equal(delegatedWorkspace.tasks.length,0);
+    assert.equal((await call('dashboard',undefined,delegatedCookie)).status,403);
+    assert.equal((await call('account/grants',{username:operator.username,groups:[settings.group],permissions:['homestay.write']},delegatedCookie)).status,403);
+    assert.equal((await call(imagePath,undefined,delegatedCookie)).status,404);
     assert.equal((await call('workspace/reminder/status',{id:recovered.reminders[0].id,active:true},delegatedCookie)).status,200);
     assert.equal((await call('homestay/status',{group:settings.group,paused:true},delegatedCookie)).status,403);
     assert.equal((await call('logout',{},cookie)).status,200);

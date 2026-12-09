@@ -12,7 +12,8 @@ export function Accounts({users,groups,busy,mutate}:{
 }) {
   return <section className="panel">
     <h2>Akun staf Homestay</h2>
-    <p>Operator bisa mengunggah foto tugas. Viewer hanya bisa melihat. Akses setiap akun dibatasi ke satu grup aktif.</p>
+    <p>Viewer dapat melihat tugas dan foto. Operator juga dapat mengunggah foto. Peran awal berlaku untuk satu grup aktif.</p>
+    <p>Untuk memberi akses Administrator, buat akun staf, lalu buka <strong>Atur izin Administrator</strong> pada akun tersebut. Pilih grup dan izin modul yang diperlukan.</p>
     {groups.some(group=>group.active) && <form onSubmit={event=>{
       event.preventDefault();
       const form=event.currentTarget;
@@ -23,7 +24,7 @@ export function Accounts({users,groups,busy,mutate}:{
       <label>Nama pengguna<input name="username" required minLength={3} maxLength={60} autoComplete="off"/></label>
       <label>Kata sandi awal<input name="password" type="password" required minLength={12} maxLength={128} autoComplete="new-password"/></label>
       <label>Grup<select name="group" required>{groups.filter(group=>group.active).map(group=><option key={group.id} value={group.id}>{group.name}</option>)}</select></label>
-      <label>Peran<select name="role"><option value="viewer">Viewer</option><option value="operator">Operator</option></select></label>
+      <label>Peran awal<select name="role"><option value="viewer">Viewer</option><option value="operator">Operator</option></select></label>
       <button className="primary" disabled={busy}>Buat akun staf</button>
     </form>}
     <ul className="rows">{users.map(user=><li key={user.username}><div><strong>{user.username}</strong>
