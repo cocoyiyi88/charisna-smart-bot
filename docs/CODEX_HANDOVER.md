@@ -2,6 +2,8 @@
 
 ## A. Project Identity
 
+Validasi operasional melanjutkan checkpoint `2f8f78627cf00a8fb00903c47d2367bd45530072` pada 10 Desember 2026. Owner mengizinkan reboot, penautan WhatsApp melalui QR dan sinkronisasi grup Khusus. Pengiriman pesan nyata belum diizinkan.
+
 - Charisna Smart Bot kandidat 1.0.0-rc.1. Upgrade produksi 10 Desember 2026 sekitar 02.27 WIB. Checkout `D:\Charisna Smart Bot`, branch `develop`, [repository private](https://github.com/cocoyiyi88/charisna-smart-bot).
 - Baseline sesi `7021c0909d95bb9cb055f9e47fa6cc6e56577f41`. Perubahan peran `b2af6fb227990e31be741bfb02b98d79e3fb6b2d`, paket startup terpasang `81e2b626d6a3fde78445d4291693b365698757a1`. SHA laporan terlihat di [branch develop](https://github.com/cocoyiyi88/charisna-smart-bot/tree/develop).
 
@@ -21,6 +23,8 @@
 - Audit Node runtime serta Go lulus. Audit npm lengkap menemukan 11 temuan moderat di tooling build, termasuk glob dan minimatch. Tidak memakai audit fix --force. Temuan dan artefak unsigned tetap terbuka untuk penilaian RC.
 
 ## D. Testing & Verification
+
+Preflight reboot kandidat terbaru lulus. Database aktif dan dua snapshot skema 4 lulus integritas, foreign key dan pemeriksaan keberadaan akun Owner. Kedua antrean kosong. SHA-256 executable terpasang `94482764f7eea4c7177befe67568e62d3f52f40fcc50a4a30b2d4777d837c791`. Sebelum reboot, worker 17320, watchdog 17052, kedua task jaringan Running, HTTPS 200 dan Serve lama 302. Tes ulang Node 26/26, lint, typecheck, build dan smoke terpaket lulus. Audit npm runtime melaporkan nol kerentanan dan audit tooling masih menemukan 11 moderat. Catat boot dan PID baru sebelum menyatakan logon lulus.
 
 | Pemeriksaan | Status | Bukti |
 | --- | --- | --- |
