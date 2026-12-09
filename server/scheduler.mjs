@@ -2,11 +2,12 @@ import { renderReminder } from './templates.mjs';
 const day = 86_400_000;
 export function fillQueue(db, now = Date.now(), options = {}) {
   if (options?.pairingOnly || options?.sendAllowed === false) return;
+  const notBefore = Number.isFinite(options?.notBefore) ? options.notBefore : null;
   db.exec('BEGIN IMMEDIATE');
   try {
     const due = db.prepare('SELECT r.* FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.active=1 AND g.active=1 AND r.next_at<=?').all(now);
     for (const item of due) {
-      if (now - item.next_at < 60_000) {
+      if (now - item.next_at < 60_000 && (notBefore === null || item.next_at >= notBefore)) {
         db.prepare('INSERT OR IGNORE INTO queue(reminder_id,due_at) VALUES (?,?)').run(item.id, item.next_at);
       } else {
         db.prepare("INSERT OR IGNORE INTO queue(reminder_id,due_at,status) VALUES (?,?,'missed')").run(item.id, item.next_at);

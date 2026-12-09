@@ -156,6 +156,7 @@ try {
         if (dashboard.diagnostics?.pairingOnly !== true) violations.push('diagnostics.pairingOnly!=true');
         if (dashboard.diagnostics?.sendAllowed !== false) violations.push('diagnostics.sendAllowed!=false');
         if (dashboard.diagnostics?.provider !== 'mock-pairing') violations.push('diagnostics.provider!=mock-pairing');
+        if ((dashboard.diagnostics?.providerSendCalls ?? 0) !== 0) violations.push('provider_send_called');
         if (queueCounts.sent !== 0 || queueCounts.waiting !== 1 || queueCounts.total !== 1) violations.push('queue_mutated');
         if (homestayCounts.sent !== 0 || homestayCounts.waiting !== 1 || homestayCounts.total !== 1) violations.push('homestay_queue_mutated');
         if (reminder?.active !== 1 || reminder?.next_at !== seededNextAt) violations.push('reminder_mutated');
@@ -165,6 +166,7 @@ try {
           time: Date.now(),
           pid: health.pid,
           uptime: dashboard.stats.uptime,
+          heartbeat: dashboard.stats.heartbeat,
           rss: dashboard.stats.workerRss,
           cpu: dashboard.stats.cpu,
           disk: dashboard.stats.storage,
@@ -173,6 +175,7 @@ try {
           pairingOnly: dashboard.diagnostics?.pairingOnly,
           sendAllowed: dashboard.diagnostics?.sendAllowed,
           provider: dashboard.diagnostics?.provider,
+          providerSendCalls: dashboard.diagnostics?.providerSendCalls ?? null,
           queue: queueCounts,
           homestayQueue: homestayCounts,
           violations
@@ -186,6 +189,16 @@ try {
     all.push(sample);
     await appendFile(samples, JSON.stringify(sample) + '\n');
     await delay(Math.min(sampleMs, Math.max(0, until - performance.now())));
+  }
+
+  let databaseIntegrity;
+  const auditDb = new DatabaseSync(join(data, 'charisna.sqlite'), { readOnly: true });
+  try {
+    const integrityCheck = auditDb.prepare('PRAGMA integrity_check').get().integrity_check;
+    const foreignKeyViolations = auditDb.prepare('PRAGMA foreign_key_check').all().length;
+    databaseIntegrity = { integrityCheck, foreignKeyViolations };
+  } finally {
+    auditDb.close();
   }
 
   const tested = all.filter(item => !item.unavailable);
@@ -202,12 +215,14 @@ try {
     unavailableSamples: all.length - tested.length,
     restarts: Math.max(0, pids.size - 1),
     violations: totalViolations,
+    databaseIntegrity,
     rss: summarize('rss'),
     cpu: summarize('cpu'),
     first: tested[0],
     last: tested.at(-1)
   };
-  if (!output.complete || output.unavailableSamples > 0 || output.violations > 0) {
+  if (!output.complete || output.unavailableSamples > 0 || output.violations > 0 ||
+      databaseIntegrity.integrityCheck !== 'ok' || databaseIntegrity.foreignKeyViolations > 0) {
     process.exitCode = 1;
   }
   await writeFile(join(data, 'summary.json'), JSON.stringify(output, null, 2));

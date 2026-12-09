@@ -96,10 +96,11 @@ try {
           count(*) FILTER(WHERE status='sending') AS sending,
           count(*) FILTER(WHERE status='uncertain') AS uncertain,
           count(*)-count(DISTINCT reminder_id||'/'||due_at) AS duplicateOccurrences FROM queue`).get();
-        sample={time:Date.now(),pid:health.pid,uptime:dashboard.stats.uptime,rss:dashboard.stats.workerRss,cpu:dashboard.stats.cpu,
+        sample={time:Date.now(),pid:health.pid,uptime:dashboard.stats.uptime,heartbeat:dashboard.stats.heartbeat,rss:dashboard.stats.workerRss,cpu:dashboard.stats.cpu,
           disk:dashboard.stats.storage,
           databaseBytes:(await bytes('charisna.sqlite'))+(await bytes('charisna.sqlite-wal')),
           logBytes:(await Promise.all(['worker.log','worker.log.1','worker.log.2','worker.log.3'].map(bytes))).reduce((a,b)=>a+b,0),
+          providerSendCalls:dashboard.diagnostics?.providerSendCalls ?? null,
           ...counts};
       } finally {db.close();}
     } catch(error) {sample={time:Date.now(),unavailable:true,error:error.message};}
@@ -107,6 +108,14 @@ try {
     await appendFile(samples,JSON.stringify(sample)+'\n');
     await delay(Math.min(sampleMs,Math.max(0,until-performance.now())));
   }
+  let databaseIntegrity;
+  const auditDb=new DatabaseSync(join(data,'charisna.sqlite'),{readOnly:true});
+  try {
+    databaseIntegrity={
+      integrityCheck:auditDb.prepare('PRAGMA integrity_check').get().integrity_check,
+      foreignKeyViolations:auditDb.prepare('PRAGMA foreign_key_check').all().length
+    };
+  } finally {auditDb.close();}
   const tested=all.filter(item=>!item.unavailable);
   const summarize=key=>{
     const values=tested.map(item=>item[key]).filter(Number.isFinite);
@@ -115,6 +124,7 @@ try {
   const output={complete:!interrupted && performance.now()>=until,requestedSeconds:duration,started,
     elapsedSeconds:(performance.now()-began)/1000,
     samples:tested.length,unavailableSamples:all.length-tested.length,restarts:Math.max(0,pids.size-1),
+    databaseIntegrity,
     rss:summarize('rss'),cpu:summarize('cpu'),first:tested[0],last:tested.at(-1)};
   await writeFile(join(data,'summary.json'),JSON.stringify(output,null,2));
   console.log(JSON.stringify(output));

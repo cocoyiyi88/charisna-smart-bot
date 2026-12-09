@@ -40,7 +40,7 @@ export function createServeBridge({origin,allowedLogin,backendPort,qr}) {
     if (!allowed || ((!reading || req.headers.origin) && req.headers.origin!==origin)) {
       reply(res,403,'Tindakan ini tidak diizinkan melalui akses privat.');return;
     }
-    const headers={host:backend};
+    const headers={host:backend,'x-charisna-proxy':'tailscale-bridge'};
     for (const name of ['cookie','accept','content-type','content-length']) if (req.headers[name]) headers[name]=req.headers[name];
     if (req.headers.origin) headers.origin='http://'+backend;
     const upstream=request({hostname:'127.0.0.1',port:backendPort,path:pathname+search,method:req.method,headers,timeout:30000},incoming=>{

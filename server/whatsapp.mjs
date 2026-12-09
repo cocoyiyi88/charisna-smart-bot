@@ -11,7 +11,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
   const reconnectDelay = options.reconnectDelay || (count => Math.min(120_000, 2000 * 2 ** count));
 
   let socket, timer, retries = 0, generation = 0;
-  let downloading = 0;
+  let downloading = 0, sendCalls = 0;
 
   function assertSendAllowed() {
     if (pairingOnly || !canSend) {
@@ -25,6 +25,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
   async function sendGuarded(targetSocket, jid, payload) {
     assertSendAllowed();
     if (!targetSocket || !provider.connected) throw new Error('WhatsApp terputus.');
+    sendCalls += 1;
     return targetSocket.sendMessage(jid, payload);
   }
 
@@ -35,6 +36,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
     get connected() { return this.status === 'connected'; },
     get pairingOnly() { return pairingOnly; },
     get canSend() { return canSend; },
+    get sendCalls() { return sendCalls; },
     async connect() {
       if (['connected','connecting','reconnecting','qr'].includes(this.status)) return;
       this.status = 'connecting';
@@ -45,6 +47,11 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
         if (attempt !== generation) return;
         const silent = { level:'silent', trace(){}, debug(){}, info(){}, warn(){}, error(){}, fatal(){}, child(){return this;} };
         socket = makeSocket({ auth: state, logger: silent, markOnlineOnConnect:false });
+        if (pairingOnly || !canSend) {
+          const blockedSend = async () => { assertSendAllowed(); };
+          socket.sendMessage = blockedSend;
+          if (typeof socket.relayMessage === 'function') socket.relayMessage = blockedSend;
+        }
         const current = socket;
         socket.ev.on('messages.upsert', ({type,messages}) => {
           if (type!=='notify' || socket!==current || pairingOnly || !canSend) return;

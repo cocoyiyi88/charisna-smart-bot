@@ -1,10 +1,12 @@
 export function createMockWhatsApp({ pairingOnly = false } = {}) {
   const canSend = !pairingOnly;
+  let sendCalls = 0;
   return {
     status:'disconnected', qr:null, lastConnected:null, mock:true,
     get connected() {return this.status==='connected';},
     get pairingOnly() {return pairingOnly;},
     get canSend() {return canSend;},
+    get sendCalls() {return sendCalls;},
     async connect() {this.status='connected';this.lastConnected=Date.now();},
     stop() {this.status='disconnected';},
     async listGroups() {
@@ -19,6 +21,7 @@ export function createMockWhatsApp({ pairingOnly = false } = {}) {
         });
       }
       if (!this.connected) throw new Error('Mock terputus.');
+      sendCalls += 1;
     }
   };
 }

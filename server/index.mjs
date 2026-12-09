@@ -50,6 +50,7 @@ const provider = providerKind==='whatsapp'
           connected:false,
           pairingOnly:false,
           canSend:false,
+          sendCalls:0,
           stop(){},
           async send(){throw Object.assign(new Error('Pengiriman WhatsApp tidak aktif.'),{code:'WHATSAPP_DISABLED',status:409});}
         };
@@ -106,7 +107,10 @@ function changeReminderStatus(body,actor) {
 }
 async function api(req,res,path,local) {
   const method = req.method;
-  if (local && method==='GET' && path==='/api/health') return {pid:process.pid, heartbeat, profile, ready:!!db, provider:providerKind, pairingOnly, sendAllowed};
+  if (method==='GET' && path==='/api/health') {
+    if (!local) fail(403,'Pemeriksaan health hanya tersedia dari laptop server.');
+    return {pid:process.pid, heartbeat, profile, ready:!!db, provider:providerKind, pairingOnly, sendAllowed};
+  }
   if (!db) fail(503,'Database tidak tersedia. Periksa log worker dan backup sebelum pemulihan.');
   const owner = db.prepare('SELECT * FROM users WHERE id=1').get();
   const actor=access(req);
@@ -167,7 +171,7 @@ async function api(req,res,path,local) {
   if (actor.role!=='owner') fail(403,'Fitur khusus Owner.');
   if (method==='GET' && path==='/api/dashboard') {
     return {
-      diagnostics:{mode,provider:providerKind,data,database:join(data,'charisna.sqlite'),schema:SCHEMA_VERSION,pairingOnly,sendAllowed}, network:network ? await network.details() : null, networkError, mock:!!provider.mock, whatsapp:provider.status, lastConnected:provider.lastConnected,
+      diagnostics:{mode,provider:providerKind,data,database:join(data,'charisna.sqlite'),schema:SCHEMA_VERSION,pairingOnly,sendAllowed,providerSendCalls:provider.sendCalls ?? 0}, network:network ? await network.details() : null, networkError, mock:!!provider.mock, whatsapp:provider.status, lastConnected:provider.lastConnected,
       qr:provider.qr ? await QRCode.toDataURL(provider.qr) : null,
       groups:db.prepare('SELECT * FROM groups ORDER BY name').all(),
       backupCatalog:backups.list(),
@@ -396,8 +400,17 @@ async function handle(req,res,origin=localUrl,local=true) {
     }
     if (path==='/favicon.ico') {res.statusCode=204;res.end();return;}
     if (path.startsWith('/api/')) {
+      const hasProxyHeaders=Boolean(
+        req.headers['x-charisna-proxy'] ||
+        req.headers['x-forwarded-for'] ||
+        req.headers['x-forwarded-host'] ||
+        req.headers['x-forwarded-proto'] ||
+        req.headers['forwarded'] ||
+        req.headers['tailscale-user-login']
+      );
+      const effectiveLocal=local && !hasProxyHeaders;
       res.setHeader('Content-Type','application/json; charset=utf-8');
-      res.end(JSON.stringify(await api(req,res,path,local)));
+      res.end(JSON.stringify(await api(req,res,path,effectiveLocal)));
       return;
     }
     const name = path==='/' ? 'index.html' : path.slice(1);
@@ -419,6 +432,7 @@ server.on('error',error=>{
   process.exitCode=error.code==='EADDRINUSE'?73:1;
 });
 server.listen(port,'127.0.0.1',async () => {
+  const workerStartedAt=Date.now();
   try {db=await prepareDatabase(join(data,'charisna.sqlite'));}
   catch (error) {
     console.error('Database gagal dibuka:',error.code || error.message);
@@ -441,7 +455,11 @@ server.listen(port,'127.0.0.1',async () => {
     catch {storage=null;}
     running=(async()=>{
       if (providerKind!=='disabled' && !pairingOnly && sendAllowed) {
-        fillQueue(db,Date.now(),{pairingOnly,sendAllowed});
+        fillQueue(db,Date.now(),{
+          pairingOnly,
+          sendAllowed,
+          notBefore:providerKind==='whatsapp'?workerStartedAt:undefined
+        });
         homestayDue(db,Date.now(),{pairingOnly,sendAllowed});
         await deliver(db,provider);
         await deliverHomestay(db,provider);

@@ -36,6 +36,10 @@ function fakeBaileysHarness() {
         async sendMessage(jid, payload) {
           sentMessages.push({ jid, payload });
           return { key: { id: 'out-' + sentMessages.length } };
+        },
+        async relayMessage(jid, message) {
+          sentMessages.push({ jid, payload: message });
+          return 'relay-' + sentMessages.length;
         }
       };
       sockets.push(sock);
@@ -75,6 +79,7 @@ test('pairing-only WhatsApp allows QR, session persistence, and group sync while
     assert.equal(provider.pairingOnly, true);
     assert.equal(provider.canSend, false);
     assert.equal(provider.connected, false);
+    assert.equal(provider.sendCalls, 0);
 
     // Direct send blocked even before connect
     await assert.rejects(
@@ -107,9 +112,17 @@ test('pairing-only WhatsApp allows QR, session persistence, and group sync while
       { id: 'lain@g.us', name: 'Grup Lain' }
     ]);
 
-    // 3 & 7. Direct text, image media, and PDF document sends are rejected
+    // 3 & 7. Direct text, image media, PDF document, and raw socket sendMessage/relayMessage are rejected
     await assert.rejects(
       provider.send('khusus@g.us', 'Pesan teks langsung'),
+      error => error.code === 'PAIRING_ONLY_BLOCKED'
+    );
+    await assert.rejects(
+      firstSocket.sendMessage('khusus@g.us', { text: 'Direct socket bypass' }),
+      error => error.code === 'PAIRING_ONLY_BLOCKED'
+    );
+    await assert.rejects(
+      firstSocket.relayMessage('khusus@g.us', { conversation: 'Relay bypass' }, {}),
       error => error.code === 'PAIRING_ONLY_BLOCKED'
     );
     await assert.rejects(
@@ -128,6 +141,7 @@ test('pairing-only WhatsApp allows QR, session persistence, and group sync while
       }),
       error => error.code === 'PAIRING_ONLY_BLOCKED'
     );
+    assert.equal(provider.sendCalls, 0);
 
     // 6 & 7. Incoming commands (!menu, !ping, !selesai) and photo callback (!foto) do not execute or send replies
     for (const [idx, cmd] of ['!menu', '!ping', '!selesai'].entries()) {
@@ -353,6 +367,25 @@ test('watchdog restart preserves pairing-only mode without sending queued messag
     assert.equal(dashboardBefore.diagnostics.pairingOnly, true);
     assert.equal(dashboardBefore.diagnostics.sendAllowed, false);
     assert.equal(dashboardBefore.diagnostics.provider, 'mock-pairing');
+    assert.equal(dashboardBefore.diagnostics.providerSendCalls, 0);
+
+    // Untrusted proxy / remote identity headers cannot bypass localhost-only guards
+    for (const spoofed of [
+      { 'X-Charisna-Proxy': 'tailscale-bridge' },
+      { 'Tailscale-User-Login': 'attacker@example.com' },
+      { 'X-Forwarded-For': '100.64.0.10' },
+      { 'X-Forwarded-Host': 'csb-server.tail139a83.ts.net' }
+    ]) {
+      assert.equal((await fetch(origin + '/api/health', { headers: spoofed })).status, 403);
+      for (const localOnly of ['/api/setup', '/api/connect', '/api/backup/restore', '/api/system/maintenance']) {
+        const res = await fetch(origin + localOnly, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', cookie, ...spoofed },
+          body: JSON.stringify({ acknowledge: true, name: 'Spoof', password: 'pairing-test-password-123' })
+        });
+        assert.equal(res.status, 403, `${localOnly} should reject spoofed headers`);
+      }
+    }
 
     // Verify built dashboard bundle includes the exact status banner string
     const html = await (await fetch(origin)).text();
@@ -404,6 +437,7 @@ test('watchdog restart preserves pairing-only mode without sending queued messag
     assert.equal(dashboardAfter.diagnostics.pairingOnly, true);
     assert.equal(dashboardAfter.diagnostics.sendAllowed, false);
     assert.equal(dashboardAfter.diagnostics.provider, 'mock-pairing');
+    assert.equal(dashboardAfter.diagnostics.providerSendCalls, 0);
 
     const checkDb = new DatabaseSync(join(folder, 'charisna.sqlite'), { readOnly: true });
     try {
@@ -432,6 +466,13 @@ test('watchdog restart preserves pairing-only mode without sending queued messag
 
 test('invalid configuration fails safely and normal mock and isolated live modes remain functional', async () => {
   const baseEnv = { LOCALAPPDATA: tmpdir(), CHARISNA_MODE: 'production' };
+
+  // Missing env defaults fail-closed to disabled without allowing sends
+  const missingEnvRuntime = settings.runtime({ LOCALAPPDATA: tmpdir() });
+  assert.equal(missingEnvRuntime.mode, 'production');
+  assert.equal(missingEnvRuntime.provider, 'disabled');
+  assert.equal(missingEnvRuntime.pairingOnly, false);
+  assert.equal(missingEnvRuntime.sendAllowed, false);
 
   // 10. Invalid CHARISNA_REAL_WHATSAPP values fail closed
   for (const invalid of ['true', 'live', '2', 'PAIRING', ' pairing ', 'yes']) {
@@ -483,8 +524,10 @@ test('invalid configuration fails safely and normal mock and isolated live modes
   const mockNormal = createMockWhatsApp();
   assert.equal(mockNormal.pairingOnly, false);
   assert.equal(mockNormal.canSend, true);
+  assert.equal(mockNormal.sendCalls, 0);
   await mockNormal.connect();
   await mockNormal.send('homestay-mock@g.us', 'Halo mock');
+  assert.equal(mockNormal.sendCalls, 1);
 
   const harness = fakeBaileysHarness();
   const liveWa = createWhatsApp(
@@ -496,6 +539,7 @@ test('invalid configuration fails safely and normal mock and isolated live modes
   try {
     assert.equal(liveWa.pairingOnly, false);
     assert.equal(liveWa.canSend, true);
+    assert.equal(liveWa.sendCalls, 0);
     await liveWa.connect();
     const sock = harness.sockets[0];
     sock.ev.emit('connection.update', { connection: 'open' });
@@ -518,6 +562,7 @@ test('invalid configuration fails safely and normal mock and isolated live modes
       }]
     });
     await delay(10);
+    assert.equal(liveWa.sendCalls, 4);
     assert.equal(harness.sentMessages.length, 4);
     assert.deepEqual(harness.sentMessages[0], { jid: 'khusus@g.us', payload: { text: 'Teks live' } });
     assert.equal(harness.sentMessages[1].payload.caption, 'Gambar live');
@@ -525,5 +570,50 @@ test('invalid configuration fails safely and normal mock and isolated live modes
     assert.deepEqual(harness.sentMessages[3], { jid: 'khusus@g.us', payload: { text: 'Bot aktif.' } });
   } finally {
     liveWa.stop();
+  }
+});
+
+test('schedules missed during pairing do not burst when live mode starts with notBefore guard', async () => {
+  const db = openStore(':memory:');
+  try {
+    db.exec("INSERT INTO groups VALUES ('khusus@g.us', 'Khusus', 1)");
+    const liveStartTime = Date.parse('2026-12-10T09:00:00+07:00');
+    const recentMissedAt = liveStartTime - 10_000; // within 60s window before live transition
+    const olderMissedAt = liveStartTime - 1_800_000; // 30 minutes before live transition
+    const futureAt = liveStartTime + 10_000; // scheduled after live transition
+
+    db.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (1, 'Terlewat dekat', 'khusus@g.us', 'Msg 1', ?, 1, 1)").run(recentMissedAt);
+    db.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (2, 'Terlewat sekali', 'khusus@g.us', 'Msg 2', ?, 0, 1)").run(olderMissedAt);
+    db.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (3, 'Mendatang', 'khusus@g.us', 'Msg 3', ?, 0, 1)").run(futureAt);
+
+    // During pairing: nothing queued or marked missed
+    fillQueue(db, liveStartTime - 5000, { pairingOnly: true, sendAllowed: false });
+    assert.equal(db.prepare('SELECT count(*) AS n FROM queue').get().n, 0);
+
+    // Immediately after switching to live with notBefore = liveStartTime
+    const sent = [];
+    const liveProvider = {
+      connected: true,
+      pairingOnly: false,
+      canSend: true,
+      async send(jid, message) { sent.push({ jid, message }); }
+    };
+    fillQueue(db, liveStartTime + 2000, { pairingOnly: false, sendAllowed: true, notBefore: liveStartTime });
+    await deliver(db, liveProvider);
+
+    // Both missed reminders are marked 'missed' (never queued as 'waiting' or burst-sent)
+    assert.equal(sent.length, 0);
+    assert.equal(db.prepare('SELECT status FROM queue WHERE reminder_id=1').get().status, 'missed');
+    assert.equal(db.prepare('SELECT status FROM queue WHERE reminder_id=2').get().status, 'missed');
+    assert.equal(db.prepare('SELECT next_at, active FROM reminders WHERE id=1').get().next_at, recentMissedAt + 86_400_000);
+    assert.equal(db.prepare('SELECT active FROM reminders WHERE id=2').get().active, 0);
+
+    // Future schedule fires normally once due
+    fillQueue(db, liveStartTime + 15_000, { pairingOnly: false, sendAllowed: true, notBefore: liveStartTime });
+    await deliver(db, liveProvider);
+    assert.deepEqual(sent, [{ jid: 'khusus@g.us', message: 'Msg 3' }]);
+    assert.equal(db.prepare('SELECT status FROM queue WHERE reminder_id=3').get().status, 'sent');
+  } finally {
+    db.close();
   }
 });
