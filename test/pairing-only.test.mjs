@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter } from 'node:events';
 import { once } from 'node:events';
 import { spawn } from 'node:child_process';
+import { request as httpRequest } from 'node:http';
 import { createServer } from 'node:net';
 import { mkdtemp, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -15,6 +16,8 @@ import { createMockWhatsApp } from '../server/mock.mjs';
 import { openStore } from '../server/store.mjs';
 import { fillQueue, deliver } from '../server/scheduler.mjs';
 import { planHomestay, homestayDue, deliverHomestay, routeCommand } from '../server/homestay.mjs';
+import { renderReminder } from '../server/templates.mjs';
+import { createServeBridge } from '../scripts/tailscale-bridge.mjs';
 
 function fakeBaileysHarness() {
   const sockets = [];
@@ -615,5 +618,442 @@ test('schedules missed during pairing do not burst when live mode starts with no
     assert.equal(db.prepare('SELECT status FROM queue WHERE reminder_id=3').get().status, 'sent');
   } finally {
     db.close();
+  }
+});
+
+test('notBefore handles exact boundary, pairing-to-live transition, legacy queue, restart crash recovery, WIB date boundary, and clock jumps', async () => {
+  // A. Exact notBefore boundaries (<, ===, >), legacy rows, and pairing -> live transition
+  const memDb = openStore(':memory:');
+  try {
+    memDb.exec("INSERT INTO groups VALUES ('khusus@g.us', 'Khusus', 1)");
+    const liveStart = Date.parse('2026-12-10T10:00:00+07:00');
+    const day = 86_400_000;
+
+    // Legacy historical rows + pre-pairing waiting queue row
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (1, 'Riwayat Sent', 'khusus@g.us', 'Old Sent', ?, 1, 1)").run(liveStart + day);
+    memDb.prepare("INSERT INTO queue(id, reminder_id, due_at, status) VALUES (101, 1, ?, 'sent')").run(liveStart - day);
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (2, 'Riwayat Uncertain', 'khusus@g.us', 'Old Uncertain', ?, 0, 0)").run(liveStart - 7_200_000);
+    memDb.prepare("INSERT INTO queue(id, reminder_id, due_at, status) VALUES (102, 2, ?, 'uncertain')").run(liveStart - 7_200_000);
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (3, 'Antrean Pra-Pairing', 'khusus@g.us', 'Legacy Waiting', ?, 1, 1)").run(liveStart - 120_000);
+    memDb.prepare("INSERT INTO queue(id, reminder_id, due_at, status) VALUES (103, 3, ?, 'waiting')").run(liveStart - 120_000);
+
+    // Overdue during pairing (< liveStart), exact === liveStart, and future > liveStart
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (4, 'Less 1ms', 'khusus@g.us', 'Overdue -1ms', ?, 1, 1)").run(liveStart - 1);
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (5, 'Less 10s', 'khusus@g.us', 'Overdue -10s', ?, 1, 1)").run(liveStart - 10_000);
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (6, 'Less 45s once', 'khusus@g.us', 'Overdue -45s', ?, 0, 1)").run(liveStart - 45_000);
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (7, 'Less 30m', 'khusus@g.us', 'Overdue -30m', ?, 1, 1)").run(liveStart - 1_800_000);
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (8, 'Less 2h once', 'khusus@g.us', 'Overdue -2h', ?, 0, 1)").run(liveStart - 7_200_000);
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (9, 'Exact Boundary', 'khusus@g.us', 'Exact Boundary', ?, 0, 1)").run(liveStart);
+    memDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (10, 'After Live', 'khusus@g.us', 'Future +5s', ?, 1, 1)").run(liveStart + 5_000);
+
+    const blockedProvider = {
+      connected: true,
+      pairingOnly: true,
+      canSend: false,
+      async send() { assert.fail('must not send during pairing'); }
+    };
+    for (const tick of [liveStart - 500, liveStart, liveStart + 2_000]) {
+      fillQueue(memDb, tick, { pairingOnly: true, sendAllowed: false });
+      await deliver(memDb, blockedProvider);
+    }
+    assert.equal(memDb.prepare('SELECT count(*) AS n FROM queue').get().n, 3);
+    assert.equal(memDb.prepare('SELECT status FROM queue WHERE id=101').get().status, 'sent');
+    assert.equal(memDb.prepare('SELECT status FROM queue WHERE id=102').get().status, 'uncertain');
+    assert.equal(memDb.prepare('SELECT status FROM queue WHERE id=103').get().status, 'waiting');
+    assert.equal(memDb.prepare('SELECT next_at FROM reminders WHERE id=4').get().next_at, liveStart - 1);
+
+    const sentA = [];
+    const liveProviderA = {
+      connected: true,
+      pairingOnly: false,
+      canSend: true,
+      async send(jid, message) { sentA.push({ jid, message }); }
+    };
+    fillQueue(memDb, liveStart + 2_000, { pairingOnly: false, sendAllowed: true, notBefore: liveStart });
+    for (let i = 0; i < 10; i++) await deliver(memDb, liveProviderA);
+
+    assert.deepEqual(sentA.map(item => item.message), ['Legacy Waiting', 'Exact Boundary']);
+    assert.equal(memDb.prepare('SELECT status FROM queue WHERE id=101').get().status, 'sent');
+    assert.equal(memDb.prepare('SELECT status FROM queue WHERE id=102').get().status, 'uncertain');
+    assert.equal(memDb.prepare('SELECT status FROM queue WHERE id=103').get().status, 'sent');
+    for (const missedId of [4, 5, 6, 7, 8]) {
+      assert.equal(memDb.prepare('SELECT status FROM queue WHERE reminder_id=?').get(missedId).status, 'missed');
+    }
+    assert.equal(memDb.prepare('SELECT next_at, active FROM reminders WHERE id=4').get().next_at, liveStart - 1 + day);
+    assert.equal(memDb.prepare('SELECT next_at FROM reminders WHERE id=5').get().next_at, liveStart - 10_000 + day);
+    assert.equal(memDb.prepare('SELECT active FROM reminders WHERE id=6').get().active, 0);
+    assert.equal(memDb.prepare('SELECT next_at FROM reminders WHERE id=7').get().next_at, liveStart - 1_800_000 + day);
+    assert.equal(memDb.prepare('SELECT active FROM reminders WHERE id=8').get().active, 0);
+    assert.equal(memDb.prepare('SELECT status FROM queue WHERE reminder_id=9').get().status, 'sent');
+    assert.equal(memDb.prepare('SELECT active FROM reminders WHERE id=9').get().active, 0);
+    assert.equal(memDb.prepare('SELECT status FROM queue WHERE reminder_id=10').get(), undefined);
+
+    fillQueue(memDb, liveStart + 6_000, { pairingOnly: false, sendAllowed: true, notBefore: liveStart });
+    await deliver(memDb, liveProviderA);
+    assert.equal(sentA.length, 3);
+    assert.equal(sentA[2].message, 'Future +5s');
+    assert.equal(memDb.prepare('SELECT status FROM queue WHERE reminder_id=10').get().status, 'sent');
+    assert.equal(memDb.prepare('SELECT next_at FROM reminders WHERE id=10').get().next_at, liveStart + 5_000 + day);
+  } finally {
+    memDb.close();
+  }
+
+  // B. Restart & crash recovery across SQLite reopen
+  const diskDir = await mkdtemp(join(tmpdir(), 'charisna-notbefore-disk-'));
+  const diskFile = join(diskDir, 'charisna.sqlite');
+  try {
+    const restartAt = Date.parse('2026-12-10T12:00:00+07:00');
+    const day = 86_400_000;
+    const preDb = openStore(diskFile);
+    try {
+      preDb.exec("INSERT INTO groups VALUES ('khusus@g.us', 'Khusus', 1)");
+      preDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (1, 'Crash Sending', 'khusus@g.us', 'Do Not Resend', ?, 1, 1)").run(restartAt - 10_000 + day);
+      preDb.prepare("INSERT INTO queue(id, reminder_id, due_at, status) VALUES (1, 1, ?, 'sending')").run(restartAt - 10_000);
+      preDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (2, 'Waiting Before Crash', 'khusus@g.us', 'Recover Waiting', ?, 1, 1)").run(restartAt - 20_000 + day);
+      preDb.prepare("INSERT INTO queue(id, reminder_id, due_at, status) VALUES (2, 2, ?, 'waiting')").run(restartAt - 20_000);
+      preDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (3, 'Overdue Before Restart', 'khusus@g.us', 'Missed Restart', ?, 1, 1)").run(restartAt - 5_000);
+      preDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (4, 'After Restart', 'khusus@g.us', 'Post Restart', ?, 0, 1)").run(restartAt + 4_000);
+      preDb.exec("INSERT INTO homestay_groups(group_id, paused) VALUES ('khusus@g.us', 0)");
+      preDb.exec("INSERT INTO homestay_queue(id, group_id, day, kind, message, status) VALUES (1, 'khusus@g.us', '2026-12-10', 'start', 'Homestay Sending', 'sending')");
+    } finally {
+      preDb.close();
+    }
+
+    const postDb = openStore(diskFile);
+    try {
+      postDb.exec("UPDATE queue SET status='uncertain' WHERE status='sending'; UPDATE homestay_queue SET status='uncertain' WHERE status='sending'");
+      const sentB = [];
+      const liveProviderB = {
+        connected: true,
+        pairingOnly: false,
+        canSend: true,
+        async send(jid, message) { sentB.push({ jid, message }); }
+      };
+      fillQueue(postDb, restartAt + 1_000, { pairingOnly: false, sendAllowed: true, notBefore: restartAt });
+      for (let i = 0; i < 5; i++) await deliver(postDb, liveProviderB);
+
+      assert.deepEqual(sentB.map(item => item.message), ['Recover Waiting']);
+      assert.equal(postDb.prepare('SELECT status FROM queue WHERE id=1').get().status, 'uncertain');
+      assert.equal(postDb.prepare('SELECT status FROM homestay_queue WHERE id=1').get().status, 'uncertain');
+      assert.equal(postDb.prepare('SELECT status FROM queue WHERE id=2').get().status, 'sent');
+      assert.equal(postDb.prepare('SELECT status FROM queue WHERE reminder_id=3').get().status, 'missed');
+      assert.equal(postDb.prepare('SELECT next_at FROM reminders WHERE id=3').get().next_at, restartAt - 5_000 + day);
+
+      fillQueue(postDb, restartAt + 4_500, { pairingOnly: false, sendAllowed: true, notBefore: restartAt });
+      await deliver(postDb, liveProviderB);
+      assert.equal(sentB.length, 2);
+      assert.equal(sentB[1].message, 'Post Restart');
+      assert.equal(postDb.prepare('SELECT status FROM queue WHERE reminder_id=4').get().status, 'sent');
+    } finally {
+      postDb.close();
+    }
+  } finally {
+    await rm(diskDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+
+  // C. WIB midnight boundary (23:59:55 -> 00:00:00 -> 00:00:05) and clock jumps
+  const wibDb = openStore(':memory:');
+  try {
+    wibDb.exec("INSERT INTO groups VALUES ('khusus@g.us', 'Khusus', 1)");
+    const beforeMidnight = Date.parse('2026-12-10T23:59:55+07:00');
+    const midnightWib = Date.parse('2026-12-11T00:00:00+07:00');
+    const afterMidnight = Date.parse('2026-12-11T00:30:00+07:00');
+
+    wibDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (1, 'Pra Tengah Malam', 'khusus@g.us', 'Pre Midnight', ?, 1, 1)").run(beforeMidnight);
+    wibDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (2, 'Tepat Tengah Malam', 'khusus@g.us', '{{nama_grup}} {{tanggal}} {{jam}}', ?, 0, 1)").run(midnightWib);
+    wibDb.prepare('INSERT INTO dynamic_reminders VALUES (2)').run();
+    wibDb.prepare("INSERT INTO reminders(id, title, group_id, message, next_at, repeat_days, active) VALUES (3, 'Dini Hari', 'khusus@g.us', 'After Midnight', ?, 1, 1)").run(afterMidnight);
+
+    const sentC = [];
+    const liveProviderC = {
+      connected: true,
+      pairingOnly: false,
+      canSend: true,
+      async send(jid, message) { sentC.push({ jid, message }); }
+    };
+
+    fillQueue(wibDb, midnightWib + 5_000, { pairingOnly: false, sendAllowed: true, notBefore: midnightWib });
+    await deliver(wibDb, liveProviderC);
+    await deliver(wibDb, liveProviderC);
+
+    assert.equal(wibDb.prepare('SELECT status FROM queue WHERE reminder_id=1').get().status, 'missed');
+    assert.equal(wibDb.prepare('SELECT next_at FROM reminders WHERE id=1').get().next_at, Date.parse('2026-12-11T23:59:55+07:00'));
+    assert.equal(wibDb.prepare('SELECT status FROM queue WHERE reminder_id=2').get().status, 'sent');
+    const expectedText = renderReminder('{{nama_grup}} {{tanggal}} {{jam}}', { name: 'Khusus', time: midnightWib });
+    assert.match(expectedText, /11 Desember 2026/);
+    assert.deepEqual(sentC, [{ jid: 'khusus@g.us', message: expectedText }]);
+
+    // Clock jumps backwards before midnight, then forwards past midnight again -> zero duplicates or resends
+    fillQueue(wibDb, Date.parse('2026-12-10T23:59:58+07:00'), { pairingOnly: false, sendAllowed: true, notBefore: midnightWib });
+    fillQueue(wibDb, midnightWib, { pairingOnly: false, sendAllowed: true, notBefore: midnightWib });
+    await deliver(wibDb, liveProviderC);
+    assert.equal(wibDb.prepare('SELECT count(*) AS n FROM queue').get().n, 2);
+    assert.equal(sentC.length, 1);
+
+    // Clock jumps forwards +2h -> overdue schedule marked missed without burst
+    fillQueue(wibDb, Date.parse('2026-12-11T02:00:00+07:00'), { pairingOnly: false, sendAllowed: true, notBefore: midnightWib });
+    await deliver(wibDb, liveProviderC);
+    assert.equal(wibDb.prepare('SELECT status FROM queue WHERE reminder_id=3').get().status, 'missed');
+    assert.equal(wibDb.prepare('SELECT next_at FROM reminders WHERE id=3').get().next_at, Date.parse('2026-12-12T00:30:00+07:00'));
+    assert.equal(sentC.length, 1);
+  } finally {
+    wibDb.close();
+  }
+});
+
+test('proxy guard blocks spoofed localhost, Forwarded/X-Forwarded-For, invalid Host/Origin, bridge bypass, and unauthenticated/unauthorized connect', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'charisna-proxy-guard-'));
+  const reservation = createServer().listen(0, '127.0.0.1');
+  await once(reservation, 'listening');
+  const port = reservation.address().port;
+  await new Promise(resolve => reservation.close(resolve));
+  const localOrigin = 'http://127.0.0.1:' + port;
+  const remoteOrigin = 'https://csb-server.tail139a83.ts.net';
+
+  const rawHttp = ({ targetPort, method = 'GET', path, headers = {}, body }) => new Promise((resolve, reject) => {
+    const payload = body === undefined ? undefined : typeof body === 'string' ? body : JSON.stringify(body);
+    const reqHeaders = {
+      ...headers,
+      ...(payload !== undefined ? { 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(payload)) } : {})
+    };
+    const req = httpRequest({ host: '127.0.0.1', port: targetPort, path, method, headers: reqHeaders }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => resolve({
+        status: res.statusCode,
+        headers: res.headers,
+        text: Buffer.concat(chunks).toString('utf8')
+      }));
+    });
+    req.on('error', reject);
+    req.end(payload);
+  });
+
+  const worker = spawn(process.execPath, ['server/index.mjs'], {
+    env: {
+      ...process.env,
+      CHARISNA_DATA: folder,
+      CHARISNA_PORT: String(port),
+      CHARISNA_MODE: 'mock',
+      CHARISNA_REAL_WHATSAPP: 'pairing',
+      CHARISNA_NETWORK_IP: ''
+    },
+    stdio: ['ignore', 'pipe', 'inherit']
+  });
+  const bridge = createServeBridge({ origin: remoteOrigin, allowedLogin: 'owner@tailnet.test', backendPort: port });
+  let bridgePort = 0;
+
+  try {
+    await Promise.race([
+      once(worker.stdout, 'data'),
+      once(worker, 'exit').then(([code]) => { throw new Error('Worker berhenti prematur: ' + code); })
+    ]);
+    bridge.listen(0, '127.0.0.1');
+    await once(bridge, 'listening');
+    bridgePort = bridge.address().port;
+
+    const ownerPassword = 'proxy-guard-owner-password-123';
+    const staffPassword = 'proxy-guard-staff-password-123';
+    const setupRes = await rawHttp({
+      targetPort: port,
+      method: 'POST',
+      path: '/api/setup',
+      headers: { host: '127.0.0.1:' + port },
+      body: { name: 'Owner Guard', password: ownerPassword }
+    });
+    assert.equal(setupRes.status, 200);
+    const ownerCookie = setupRes.headers['set-cookie'][0].split(';')[0];
+
+    // 1. Unauthenticated direct requests
+    assert.equal((await rawHttp({ targetPort: port, method: 'POST', path: '/api/connect', headers: { host: '127.0.0.1:' + port }, body: { acknowledge: true } })).status, 401);
+    assert.equal((await rawHttp({ targetPort: port, method: 'GET', path: '/api/dashboard', headers: { host: '127.0.0.1:' + port } })).status, 401);
+    assert.equal((await rawHttp({ targetPort: port, method: 'GET', path: '/api/export?format=csv', headers: { host: '127.0.0.1:' + port } })).status, 401);
+
+    // 2. Valid localhost connect + sync + group activation + staff roles
+    assert.equal((await rawHttp({ targetPort: port, method: 'GET', path: '/api/health', headers: { host: '127.0.0.1:' + port } })).status, 200);
+    assert.equal((await rawHttp({
+      targetPort: port,
+      method: 'POST',
+      path: '/api/connect',
+      headers: { host: '127.0.0.1:' + port, origin: localOrigin, cookie: ownerCookie },
+      body: { acknowledge: true }
+    })).status, 200);
+    assert.equal((await rawHttp({
+      targetPort: port,
+      method: 'POST',
+      path: '/api/sync',
+      headers: { host: '127.0.0.1:' + port, origin: localOrigin, cookie: ownerCookie },
+      body: {}
+    })).status, 200);
+    assert.equal((await rawHttp({
+      targetPort: port,
+      method: 'POST',
+      path: '/api/group',
+      headers: { host: '127.0.0.1:' + port, origin: localOrigin, cookie: ownerCookie },
+      body: { id: 'homestay-mock@g.us', active: true }
+    })).status, 200);
+
+    for (const [username, role] of [['viewer1', 'viewer'], ['operator1', 'operator']]) {
+      assert.equal((await rawHttp({
+        targetPort: port,
+        method: 'POST',
+        path: '/api/account',
+        headers: { host: '127.0.0.1:' + port, origin: localOrigin, cookie: ownerCookie },
+        body: { username, group: 'homestay-mock@g.us', password: staffPassword, role }
+      })).status, 200);
+    }
+
+    const viewerLogin = await rawHttp({
+      targetPort: port,
+      method: 'POST',
+      path: '/api/login',
+      headers: { host: '127.0.0.1:' + port, origin: localOrigin },
+      body: { username: 'viewer1', password: staffPassword }
+    });
+    assert.equal(viewerLogin.status, 200);
+    const viewerCookie = viewerLogin.headers['set-cookie'][0].split(';')[0];
+
+    const operatorLogin = await rawHttp({
+      targetPort: port,
+      method: 'POST',
+      path: '/api/login',
+      headers: { host: '127.0.0.1:' + port, origin: localOrigin },
+      body: { username: 'operator1', password: staffPassword }
+    });
+    assert.equal(operatorLogin.status, 200);
+    const operatorCookie = operatorLogin.headers['set-cookie'][0].split(';')[0];
+
+    // Unauthorized role connect/dashboard/export rejection
+    for (const staffCookie of [viewerCookie, operatorCookie]) {
+      assert.equal((await rawHttp({
+        targetPort: port,
+        method: 'POST',
+        path: '/api/connect',
+        headers: { host: '127.0.0.1:' + port, origin: localOrigin, cookie: staffCookie },
+        body: { acknowledge: true }
+      })).status, 403);
+      assert.equal((await rawHttp({
+        targetPort: port,
+        method: 'GET',
+        path: '/api/dashboard',
+        headers: { host: '127.0.0.1:' + port, cookie: staffCookie }
+      })).status, 403);
+      assert.equal((await rawHttp({
+        targetPort: port,
+        method: 'GET',
+        path: '/api/export?format=csv',
+        headers: { host: '127.0.0.1:' + port, cookie: staffCookie }
+      })).status, 403);
+    }
+
+    // 3. Spoofed proxy headers directly against worker (even with valid Owner cookie)
+    const spoofedSets = [
+      { 'x-forwarded-for': '100.64.0.10' },
+      { forwarded: 'for=100.64.0.10;proto=https;host=csb-server.tail139a83.ts.net' },
+      { 'x-forwarded-host': 'csb-server.tail139a83.ts.net' },
+      { 'x-forwarded-proto': 'https' },
+      { 'x-charisna-proxy': 'tailscale-bridge' },
+      { 'tailscale-user-login': 'owner@tailnet.test' }
+    ];
+    for (const spoofed of spoofedSets) {
+      assert.equal((await rawHttp({
+        targetPort: port,
+        method: 'GET',
+        path: '/api/health',
+        headers: { host: '127.0.0.1:' + port, ...spoofed }
+      })).status, 403);
+      for (const localPath of ['/api/connect', '/api/setup', '/api/backup/restore', '/api/system/maintenance']) {
+        const res = await rawHttp({
+          targetPort: port,
+          method: 'POST',
+          path: localPath,
+          headers: { host: '127.0.0.1:' + port, origin: localOrigin, cookie: ownerCookie, ...spoofed },
+          body: { acknowledge: true, name: 'Spoof', password: ownerPassword, confirm: 'PULIHKAN' }
+        });
+        assert.equal(res.status, 403, `${localPath} must block spoofed headers`);
+      }
+    }
+
+    // 4. Invalid Host and invalid Origin headers directly against worker
+    assert.equal((await rawHttp({
+      targetPort: port,
+      method: 'GET',
+      path: '/api/session',
+      headers: { host: 'csb-server.tail139a83.ts.net' }
+    })).status, 403);
+    assert.equal((await rawHttp({
+      targetPort: port,
+      method: 'GET',
+      path: '/api/session',
+      headers: { host: 'evil.example' }
+    })).status, 403);
+    assert.equal((await rawHttp({
+      targetPort: port,
+      method: 'POST',
+      path: '/api/connect',
+      headers: { host: '127.0.0.1:' + port, origin: 'https://evil.example', cookie: ownerCookie },
+      body: { acknowledge: true }
+    })).status, 403);
+    assert.equal((await rawHttp({
+      targetPort: port,
+      method: 'POST',
+      path: '/api/connect',
+      headers: { host: '127.0.0.1:' + port, origin: remoteOrigin, cookie: ownerCookie },
+      body: { acknowledge: true }
+    })).status, 403);
+
+    // 5. Real Serve bridge checks
+    const trustedServe = {
+      host: '127.0.0.1:' + bridgePort,
+      'x-forwarded-host': 'csb-server.tail139a83.ts.net',
+      'x-forwarded-proto': 'https',
+      'tailscale-user-login': 'owner@tailnet.test'
+    };
+    const bridgeDash = await rawHttp({
+      targetPort: bridgePort,
+      method: 'GET',
+      path: '/api/dashboard',
+      headers: { ...trustedServe, cookie: ownerCookie }
+    });
+    assert.equal(bridgeDash.status, 200);
+    const bridgePayload = JSON.parse(bridgeDash.text);
+    assert.equal(bridgePayload.diagnostics.pairingOnly, true);
+    assert.equal(bridgePayload.diagnostics.providerSendCalls, 0);
+    assert.equal(bridgePayload.qr, null);
+    assert.equal(bridgePayload.network.url, remoteOrigin);
+
+    assert.equal((await rawHttp({ targetPort: bridgePort, method: 'GET', path: '/api/dashboard', headers: trustedServe })).status, 401);
+    assert.equal((await rawHttp({ targetPort: bridgePort, method: 'GET', path: '/api/export?format=csv', headers: trustedServe })).status, 401);
+    assert.equal((await rawHttp({ targetPort: bridgePort, method: 'GET', path: '/api/dashboard', headers: { ...trustedServe, cookie: viewerCookie } })).status, 403);
+    assert.equal((await rawHttp({
+      targetPort: bridgePort,
+      method: 'POST',
+      path: '/api/connect',
+      headers: { ...trustedServe, origin: remoteOrigin, cookie: operatorCookie },
+      body: { acknowledge: true }
+    })).status, 403);
+
+    for (const bypass of ['/api/connect', '/api/connect/', '/api/%63onnect', '/API/CONNECT', '/api/setup', '/api/backup/restore', '/api/system/maintenance']) {
+      assert.equal((await rawHttp({
+        targetPort: bridgePort,
+        method: 'POST',
+        path: bypass,
+        headers: { ...trustedServe, origin: remoteOrigin, cookie: ownerCookie },
+        body: { acknowledge: true, name: 'Remote', password: ownerPassword, confirm: 'PULIHKAN' }
+      })).status, 403);
+    }
+    assert.equal((await rawHttp({ targetPort: bridgePort, method: 'GET', path: '/api/health', headers: { ...trustedServe, cookie: ownerCookie } })).status, 403);
+    assert.equal((await rawHttp({ targetPort: bridgePort, method: 'POST', path: '/api/group', headers: { ...trustedServe, origin: 'https://evil.example', cookie: ownerCookie }, body: { id: 'homestay-mock@g.us', active: true } })).status, 403);
+    assert.equal((await rawHttp({ targetPort: bridgePort, method: 'GET', path: '/api/dashboard', headers: { ...trustedServe, 'x-forwarded-host': 'evil.ts.net', cookie: ownerCookie } })).status, 403);
+    assert.equal((await rawHttp({ targetPort: bridgePort, method: 'GET', path: '/api/dashboard', headers: { ...trustedServe, 'x-forwarded-proto': 'http', cookie: ownerCookie } })).status, 403);
+    assert.equal((await rawHttp({ targetPort: bridgePort, method: 'GET', path: '/api/dashboard', headers: { ...trustedServe, 'tailscale-user-login': 'attacker@tailnet.test', cookie: ownerCookie } })).status, 403);
+  } finally {
+    await new Promise(resolve => bridge.close(resolve));
+    if (worker.exitCode === null && worker.signalCode === null) {
+      const exited = once(worker, 'exit');
+      worker.kill();
+      await exited;
+    }
+    await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });
