@@ -4,7 +4,7 @@ import { appendFile, mkdtemp, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
@@ -20,17 +20,21 @@ await once(reservation,'listening');
 const port=reservation.address().port;
 await new Promise(resolve=>reservation.close(resolve));
 const origin='http://127.0.0.1:'+port;
-const watchdog=spawn(process.execPath,['server/watchdog.mjs'],{
+const packaged=process.env.CHARISNA_PACKAGED ? resolve(process.env.CHARISNA_PACKAGED) : '';
+const archive=packaged ? join(dirname(packaged),'resources','app.asar') : '';
+const watchdog=spawn(packaged || process.execPath,[packaged ? join(archive,'server','watchdog.mjs') : 'server/watchdog.mjs'],{
+  ...(packaged ? {cwd:dirname(packaged)} : {}),
   windowsHide:true,stdio:'ignore',
   env:{...process.env,CHARISNA_DATA:data,CHARISNA_MODE:'mock',CHARISNA_REAL_WHATSAPP:'0',
-    CHARISNA_NETWORK_IP:'',CHARISNA_PHOTO_RETENTION_DAYS:'',CHARISNA_PORT:String(port)}
+    CHARISNA_NETWORK_IP:'',CHARISNA_PHOTO_RETENTION_DAYS:'',CHARISNA_PORT:String(port),
+    ...(packaged ? {ELECTRON_RUN_AS_NODE:'1',CHARISNA_WEB:join(archive,'dist')} : {})}
 });
 const pids=new Set();
 let stopping=false;
 let interrupted=false;
 process.once('SIGINT',()=>{stopping=true;interrupted=true;});
 process.once('SIGTERM',()=>{stopping=true;interrupted=true;});
-console.log(JSON.stringify({data,samples,hours:duration/3600,port,mode:'mock',watchdog:watchdog.pid,runner:process.pid}));
+console.log(JSON.stringify({data,samples,hours:duration/3600,port,mode:'mock',packaged:packaged || null,watchdog:watchdog.pid,runner:process.pid}));
 let token;
 const password=randomBytes(20).toString('hex');
 async function call(endpoint,body) {
@@ -61,6 +65,8 @@ async function bytes(filename) {return (await stat(join(data,filename)).catch(()
 const all=[];
 try {
   const first=await ready();pids.add(first.pid);
+  const home=await fetch(origin,{signal:AbortSignal.timeout(2500)});
+  if (!home.ok) throw new Error('Dashboard HTML HTTP '+home.status);
   await call('setup',{name:'Mock soak fixture',password});
   await call('connect',{acknowledge:true});
   await call('sync',{});
@@ -121,11 +127,16 @@ try {
     const values=tested.map(item=>item[key]).filter(Number.isFinite);
     return values.length?{min:Math.min(...values),mean:values.reduce((sum,value)=>sum+value,0)/values.length,max:Math.max(...values)}:null;
   };
-  const output={complete:!interrupted && performance.now()>=until,requestedSeconds:duration,started,
+  const output={complete:!interrupted && performance.now()>=until,packaged:packaged || null,requestedSeconds:duration,started,
     elapsedSeconds:(performance.now()-began)/1000,
     samples:tested.length,unavailableSamples:all.length-tested.length,restarts:Math.max(0,pids.size-1),
     databaseIntegrity,
     rss:summarize('rss'),cpu:summarize('cpu'),first:tested[0],last:tested.at(-1)};
+  if (!output.complete || output.unavailableSamples > 0 || databaseIntegrity.integrityCheck !== 'ok' ||
+      databaseIntegrity.foreignKeyViolations > 0 || (output.last?.missed ?? 0) > 0 ||
+      (output.last?.duplicateOccurrences ?? 0) > 0 || (output.last?.uncertain ?? 0) > 0) {
+    process.exitCode = 1;
+  }
   await writeFile(join(data,'summary.json'),JSON.stringify(output,null,2));
   console.log(JSON.stringify(output));
 } finally {

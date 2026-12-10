@@ -4,7 +4,7 @@ import { appendFile, mkdtemp, stat, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { setTimeout as delay } from 'node:timers/promises';
 import { performance } from 'node:perf_hooks';
@@ -22,8 +22,11 @@ await once(reservation, 'listening');
 const port = reservation.address().port;
 await new Promise(resolve => reservation.close(resolve));
 const origin = 'http://127.0.0.1:' + port;
+const packaged = process.env.CHARISNA_PACKAGED ? resolve(process.env.CHARISNA_PACKAGED) : '';
+const archive = packaged ? join(dirname(packaged), 'resources', 'app.asar') : '';
 
-const watchdog = spawn(process.execPath, ['server/watchdog.mjs'], {
+const watchdog = spawn(packaged || process.execPath, [packaged ? join(archive, 'server', 'watchdog.mjs') : 'server/watchdog.mjs'], {
+  ...(packaged ? { cwd: dirname(packaged) } : {}),
   windowsHide: true,
   stdio: 'ignore',
   env: {
@@ -33,7 +36,8 @@ const watchdog = spawn(process.execPath, ['server/watchdog.mjs'], {
     CHARISNA_REAL_WHATSAPP: 'pairing',
     CHARISNA_NETWORK_IP: '',
     CHARISNA_PHOTO_RETENTION_DAYS: '',
-    CHARISNA_PORT: String(port)
+    CHARISNA_PORT: String(port),
+    ...(packaged ? { ELECTRON_RUN_AS_NODE: '1', CHARISNA_WEB: join(archive, 'dist') } : {})
   }
 });
 
@@ -50,6 +54,7 @@ console.log(JSON.stringify({
   port,
   mode: 'mock',
   whatsapp: 'pairing',
+  packaged: packaged || null,
   watchdog: watchdog.pid,
   runner: process.pid
 }));
@@ -95,6 +100,8 @@ let totalViolations = 0;
 try {
   const first = await ready();
   pids.add(first.pid);
+  const home = await fetch(origin, { signal: AbortSignal.timeout(2500) });
+  if (!home.ok) throw new Error('Dashboard HTML HTTP ' + home.status);
   await call('setup', { name: 'Pairing soak fixture', password });
   await call('connect', { acknowledge: true });
   await call('sync', {});
@@ -208,6 +215,7 @@ try {
   };
   const output = {
     complete: !interrupted && performance.now() >= until,
+    packaged: packaged || null,
     requestedSeconds: duration,
     started,
     elapsedSeconds: (performance.now() - began) / 1000,
