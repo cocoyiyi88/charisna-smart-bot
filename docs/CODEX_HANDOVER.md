@@ -1,5 +1,25 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Phase 8 — Observasi produksi, 11 Desember 2026
+
+| Pemeriksaan | Status | Bukti aktual |
+| --- | --- | --- |
+| Identitas kandidat | PASS | Aplikasi beku `3542159d5490e211837c7b4623b31e79b9ea134a`, baseline Git `db55216e17b67cea3126b4816fa69ec1f1342b09`. EXE terpasang `96d577cb31216d362664b7f5af05612c1aeaf59c2533febdd6f9326b01890ff1`, app.asar `74d6e27c79b2a790cd6e30fd8b634de09f48ba91ca64cc1f23ba0fc9484f7556` |
+| Worker dan jaringan | PASS | Worker tunggal PID 16240 dengan watchdog, heartbeat aktif, listener 4317 dan 4319, dua task jaringan aktif, csb-node Online, HTTPS 200, Hermes 9119 HTTP 302 dan konfigurasi Serve cocok |
+| Pairing-only dan data | PASS | `pairingOnly=true`, `sendAllowed=false`, WhatsApp connected, `providerSendCalls=0`, satu grup aktif Khusus dan dua antrean kosong. Autentikasi observer dengan Owner lama berhasil. Database aktif dan dua backup skema 4 lulus integritas dan foreign key. Sesi tersimpan tersedia |
+| Rollback dan regresi | PASS | Hash installer rollback cocok. Bukti simulasi NSIS Phase 7 tetap berlaku. Lint dan 34/34 tes lulus, termasuk regresi klasifikasi guard observer. Aplikasi tidak dibangun ulang |
+| Observasi 24 jam | PENDING | Task Windows `Charisna Smart Bot Phase 8 Observation` Running sejak 11 Desember 00.20.32 WIB. Target 1.441 sampel dengan interval satu menit. Perkiraan selesai 12 Desember 00.20.32 WIB |
+| Infinix Note 40 Pro+ | PASS berdasarkan Owner | Login, refresh dan sambung ulang dikonfirmasi pada Phase 7. Belum diuji ulang pada sesi ini |
+| Huawei MatePad SE 11 | PENDING | Belum tersedia untuk pengujian |
+
+Sampel awal mencatat uptime 679 detik, usia heartbeat 470 ms, CPU 0%, RSS 121,9 MiB, SQLite 155.648 byte, WAL 12.392 byte, log aktif 1.084 byte, dan 34,86 GiB ruang bebas. Bukti lokal ada di `%LOCALAPPDATA%/CharisnaSmartBot-Remote/phase8-20261211-001943`. Observer menyimpan metrik agregat di `samples.jsonl` dan hasil akhir di `summary.json`. Jika guard gagal atau penghitung kirim menyimpang, observer mencatat bukti dan meminta penghentian melalui pemeliharaan lokal, memeriksa port, lalu menampilkan pemberitahuan Windows. Jalur penghentian tidak dipicu di produksi sehat. Kredensial sementara dienkripsi DPAPI per pengguna dan dihapus oleh launcher setelah selesai.
+
+**Gerbang rilis.** RC.1 tetap HOLD sambil menunggu observasi, Huawei, review akhir Shion, dan izin publikasi terpisah. Stable tetap HOLD, termasuk soak final executable Stable. Observasi ini tidak menggantikan soak final. Tidak ada live mode, pesan nyata, reboot, perubahan Serve, APK, atau publikasi.
+
+**Prompt untuk Shion / Codex PC**
+
+> Review Phase 8 Charisna Smart Bot v1.0.0-rc.1 di develop private. Baca blok Phase 8 dan cocokkan remote. Paket beku 3542159d tetap terpasang. Produksi pairing-only, satu worker 4317 dengan watchdog, bridge 4319, csb-node, HTTPS privat dan Hermes 9119 sehat. Backup dan rollback valid, regresi 34/34, providerSendCalls=0. Observasi dimulai 11 Desember 00.20.32 WIB. Setelah summary tersedia, verifikasi 1.441 sampel, CPU/RSS, uptime/heartbeat, PID, reconnect, pertumbuhan data/log, disk, SQLite, antrean, HTTPS dan send calls. Korelasikan perubahan PID dengan Event Log sebelum menyatakan crash. Infinix PASS dari Owner dan Huawei PENDING. Pertahankan bukti Phase 1–7 serta larangan mengaktifkan live mode, mengirim pesan, reboot atau rilis.
+
 ## Phase 7 — Status terkini, 11 Desember 2026 sekitar 00.09 WIB
 
 - **Identitas dan Git.** Charisna Smart Bot kandidat `1.0.0-rc.1`, `D:\Charisna Smart Bot`, branch private `develop`. Baseline `d1fa57d155c819d713c662cbc3456d2aabfe0bf0`. Aplikasi yang terpasang berasal dari commit beku `3542159d5490e211837c7b4623b31e79b9ea134a`. Perubahan sesi ini hanya dokumentasi. [Remote develop](https://github.com/cocoyiyi88/charisna-smart-bot/tree/develop).

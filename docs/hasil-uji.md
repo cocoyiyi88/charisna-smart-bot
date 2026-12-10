@@ -137,3 +137,9 @@ Task Scheduler berhasil menjalankan bridge pada 127.0.0.1:4319. Permintaan langs
 - **PASS — Preflight P1 Pra-Phase-7 (10 Desember 2026, 21.43 WIB):** Worker produksi tetap utuh (`PID 9056`, `heartbeat: 1796913758750`, `ready: true`), nol proses soak tersisa, kedua bukti `soak-evidence` valid `Complete=True`, snapshot backup produksi via Online Backup API (`charisna-pre-phase7-20261210-214307.sqlite`) lulus `schema: 4`, `integrity: ok`, `fkViolations: 0`, dan checksum aktif (`94482764...` / `60d17d83...`) tercatat. Bukti soak 24 jam lama tetap di `f8f213f1`; Phase 7 dan rilis RC.1 tetap `HOLD` menunggu verifikasi login/peer Infinix + MatePad SE 11, sign-off PC, dan izin pemasangan Owner.
 
 
+
+## Phase 8 — Observasi produksi pairing-only
+
+Pemeriksaan 11 Desember 2026 meluluskan hash terpasang, worker tunggal, watchdog, bridge, HTTPS, Hermes, SQLite aktif dan dua backup serta hash rollback. Lint dan 34 tes lulus. Freeze aplikasi dipertahankan.
+
+Observasi mulai pukul 00.20.32 WIB dengan target 1.441 sampel dan durasi 24 jam. Pada sampel awal, WhatsApp connected, pengiriman 0, antrean kosong, satu grup aktif, HTTP 200, CPU 0% dan RSS 121,9 MiB. Hasil 24 jam masih PENDING. Cue crash memerlukan korelasi log Windows dan tidak disimpulkan hanya dari perubahan PID. Infinix PASS berdasarkan Owner, Huawei PENDING.

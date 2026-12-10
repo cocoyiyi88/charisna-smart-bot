@@ -1,5 +1,7 @@
 # Status Charisna Smart Bot
 
+Phase 8 sedang berjalan. Observasi pairing-only dimulai 11 Desember 2026 pukul 00.20.32 WIB. Sampel awal mencatat HTTPS 200 dan nol panggilan kirim. [Bukti Phase 8](docs/CODEX_HANDOVER.md#phase-8--observasi-produksi-11-desember-2026)
+
 Pada 11 Desember 2026 kandidat Phase 7 yang disetujui sudah terpasang. Pairing-only, sinkronisasi Khusus, nol pemanggilan kirim dan reconnect dengan sesi lama lulus. Huawei ditunda oleh Owner. RC.1 dan Stable tetap ditahan. [Hasil Phase 7](docs/CODEX_HANDOVER.md#phase-7--status-terkini-11-desember-2026-sekitar-0009-wib)
 
 ## Bukti pra-upgrade Phase 2–6
