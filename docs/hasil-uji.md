@@ -143,3 +143,7 @@ Task Scheduler berhasil menjalankan bridge pada 127.0.0.1:4319. Permintaan langs
 Pemeriksaan 11 Desember 2026 meluluskan hash terpasang, worker tunggal, watchdog, bridge, HTTPS, Hermes, SQLite aktif dan dua backup serta hash rollback. Lint dan 34 tes lulus. Freeze aplikasi dipertahankan.
 
 Observasi mulai pukul 00.20.32 WIB dengan target 1.441 sampel dan durasi 24 jam. Pada sampel awal, WhatsApp connected, pengiriman 0, antrean kosong, satu grup aktif, HTTP 200, CPU 0% dan RSS 121,9 MiB. Hasil 24 jam masih PENDING. Cue crash memerlukan korelasi log Windows dan tidak disimpulkan hanya dari perubahan PID. Infinix PASS berdasarkan Owner, Huawei PENDING.
+
+### Checkpoint review sementara Phase 8
+
+11 Desember 2026 pukul 01.34 WIB. Task tetap Running. File mentah berisi 75 sampel valid, 0 gagal, tick 0–74 tanpa celah, durasi antarsampel ujung 4.440,006 detik dan gap maksimum 60,023 detik. PID 16240 tetap, tidak ditemukan event crash Charisna pada Event Log Application yang diperiksa, uptime meningkat dan timestamp reconnect sama. CPU rata-rata 0,073% (puncak 1,546%), RSS 119,8–122,6 MiB, usia heartbeat maksimum 1.977 ms dengan satu nilai −1 ms dari pengambilan waktu sebelum probe. Pertumbuhan SQLite, WAL dan log aktif 0 byte. HTTPS 200, WhatsApp connected, dua antrean kosong, satu grup aktif dan providerSendCalls 0 pada semua sampel. EXE dan app.asar cocok. Ringkasan akhir dan integritas akhir PENDING. Tidak ada restart observer atau perubahan produksi.

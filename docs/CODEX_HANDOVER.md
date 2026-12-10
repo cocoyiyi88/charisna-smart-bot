@@ -2,6 +2,23 @@
 
 ## Phase 8 — Observasi produksi, 11 Desember 2026
 
+### Checkpoint review sementara
+
+Pada 11 Desember 2026 pukul 01.34 WIB, task yang sama tetap Running. Baseline review `b9c0d475fc761e23e454d4d3a2d5397a3574e4c0`. File mentah mencakup 75 sampel valid dan nol gagal, dengan tick 0–74 berurutan selama 4.440,006 detik dan gap terbesar 60,023 detik. `summary.json` dan `INCIDENT.json` belum ada. Target tetap 24 jam dan 1.441 sampel. Status **PENDING**.
+
+| Metrik | Hasil sementara |
+| --- | --- |
+| CPU worker per inti | Min 0%, rata-rata 0,073%, puncak 1,546% |
+| RSS worker | Min 119,8 MiB, rata-rata 121,3 MiB, maks 122,6 MiB |
+| Uptime / heartbeat | 679,204–5.118,981 detik. Usia heartbeat rata-rata 989 ms, maks 1.977 ms. Satu nilai −1 ms konsisten dengan pencatatan jam sebelum permintaan health |
+| PID, crash, reconnect | PID 16240 untuk semua sampel. Watchdog PID 13480 dan waktu mulai mendahului observasi. Tidak ditemukan event Application 1000/1001/1002/1026 terkait Charisna pada rentang yang diperiksa. Timestamp koneksi tetap sama. Belum ada perubahan PID untuk dikorelasikan |
+| Database, WAL, log dan disk | Pertumbuhan database, WAL dan log aktif masing-masing 0 byte. Ruang bebas terakhir 37.425.197.056 byte, berkurang 2.334.720 byte |
+| Status produksi | WhatsApp connected, HTTPS 200 pada semua sampel, satu grup aktif, dua antrean kosong, dan `providerSendCalls=0` pada semua sampel. Tidak terlihat reset lewat PID atau uptime. Sampel per menit tidak mengukur kejadian di antara sampel |
+
+Hash EXE dan app.asar kembali cocok dengan kandidat. Integritas SQLite awal lulus pada Phase 8. Pemeriksaan akhir menunggu ringkasan observer. Audit sementara ini tidak memulai ulang observer, mengubah runtime produksi atau menimpa bukti Phase 1–7. Infinix tetap PASS berdasarkan Owner dan Huawei PENDING. RC.1 serta Stable tetap HOLD.
+
+### Baseline awal Phase 8
+
 | Pemeriksaan | Status | Bukti aktual |
 | --- | --- | --- |
 | Identitas kandidat | PASS | Aplikasi beku `3542159d5490e211837c7b4623b31e79b9ea134a`, baseline Git `db55216e17b67cea3126b4816fa69ec1f1342b09`. EXE terpasang `96d577cb31216d362664b7f5af05612c1aeaf59c2533febdd6f9326b01890ff1`, app.asar `74d6e27c79b2a790cd6e30fd8b634de09f48ba91ca64cc1f23ba0fc9484f7556` |
