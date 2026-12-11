@@ -2,6 +2,45 @@
 
 ## Phase 8 — Observasi produksi, 11 Desember 2026
 
+### Audit akhir Phase 8 — PASS, 12 Desember 2026
+
+**A. Identitas proyek.** Charisna Smart Bot v1.0.0-rc.1 pada `D:/Charisna Smart Bot`, repository private `cocoyiyi88/charisna-smart-bot`, branch `develop`. SHA awal `4ec05818573b20b6be1038c9392fdeca4e7db3b3`. SHA akhir adalah commit dokumentasi yang memuat laporan ini dan dirujuk oleh `refs/heads/develop` setelah push terverifikasi. Aplikasi aktif tetap kandidat `3542159d5490e211837c7b4623b31e79b9ea134a`.
+
+**B. Pekerjaan.** Task observasi yang sama menyelesaikan 24 jam dengan exit code 0. Audit independen mencocokkan `summary.json` dengan 1.441 sampel mentah lalu menyiapkan salinan bukti tersanitasi. Perubahan repository mencakup handover, laporan uji, dan status proyek.
+
+**C. Data dan keamanan.** SQLite awal/akhir lulus integritas, skema 4, 0 pelanggaran FK, Owner tersedia. Snapshot pra-Phase 7 diperiksa ulang read-only dan lulus. Pairing-only aktif, izin kirim nonaktif, counter nol dan kedua antrean kosong. File kredensial sementara observer sudah dibersihkan launcher. Bukti lokal dan data produksi tetap tersimpan di luar Git.
+
+**D. Hasil uji.** 11 Desember 00.20.31,999 WIB sampai 12 Desember 00.20.32,150 WIB, 86.400,149 detik monoton. **PASS** untuk seluruh 1.441 sampel, HTTPS 200, SQLite, hash terpasang dan regresi terisolasi 8/8. Worker PID 16240 dan watchdog 13480 bertahan, tanpa event crash/hang yang cocok pada log Application. Lima reconnect WhatsApp terjadi pada worker yang sama. Perincian statistik, batas Event Log, anomali waktu dan disk tercatat di [laporan uji akhir](hasil-uji.md#audit-akhir-phase-8--pass). **PASS historis** untuk regresi Phase 8 awal 34/34 serta lint, build/typecheck kandidat, smoke 15/15, soak 2+2 jam, dan simulasi upgrade/rollback. Uji ulang paket, pengiriman nyata dan Huawei **NOT TESTED** dalam sesi ini.
+
+**E. Deployment dan rilis.** Windows x64 dan portable unsigned tetap merujuk artefak Phase 5. Installer SHA-256 `fb8f354786e5f2c762beebb566e3467742b015615831a1f8e259063ff28ac42a`, EXE `96d577cb31216d362664b7f5af05612c1aeaf59c2533febdd6f9326b01890ff1`, app.asar `74d6e27c79b2a790cd6e30fd8b634de09f48ba91ca64cc1f23ba0fc9484f7556`. Installer rollback cocok dengan hash Phase 7. Push dokumentasi ke develop tidak memenuhi pemicu Windows CI yang dibatasi branch main dan path kode. RC.1 dan Stable tetap HOLD.
+
+**F. Status proyek.** **COMPLETED & VERIFIED** untuk observasi, rekonsiliasi, integritas, runtime pairing-only, dan hash kandidat. Infinix **PASS** berdasarkan konfirmasi Owner. **PENDING** untuk review independen, Huawei, dan soak final kandidat Stable. **REQUIRES OWNER ACTION** untuk persetujuan rilis dan perubahan mode pengiriman. Bukti Phase 1–7 tetap tersedia.
+
+**G. Anomali dan batas bukti.** Lima reconnect pulih di antara probe yang mencatat WhatsApp connected. Tidak ada indikasi restart atau reset counter. Windows NetworkProfile/WLAN tidak memperlihatkan korelasi waktu. Jeda koneksi belum terukur. Enam pembacaan usia heartbeat negatif kecil konsisten dengan waktu timestamp sebelum probe. Ruang bebas volume turun 2,56 GiB, sementara DB utama dan log aktif tetap dan WAL bertambah 16.480 byte.
+
+**H. Langkah berikutnya.** P0 pertahankan pairing-only dan HOLD. P1 lakukan review independen atas ekspor dan lengkapi uji Huawei jika perangkat tersedia. P2 jalankan verifikasi operasional dan soak final kandidat Stable sesuai persetujuan Owner.
+
+**I. Fokus review PC.** Periksa rekonsiliasi durasi monoton dan timestamp sampel serta interpretasi lima reconnect, batas Event Log, dan keberlanjutan counter. Konfirmasi gerbang terpisah untuk RC.1 dan Stable.
+
+**J. Prompt untuk Shion/Codex PC.**
+
+> Review independen Phase 8 di develop private. Baca audit akhir handover dan laporan uji pada commit dokumentasi terbaru. Cocokkan SHA-256 ringkasan dan ekspor sampel dengan bukti sanitasi laptop. Rekonsiliasi 1.441 sampel, durasi monoton 86.400,149 detik, lima reconnect WhatsApp pada worker 16240, dan counter nol tanpa indikasi reset. Cocokkan hash dengan aplikasi beku 3542159d dan bandingkan bukti Phase 1–7. Infinix PASS berdasarkan Owner dan Huawei PENDING. Catat keputusan review serta gerbang RC.1 dan Stable yang tersisa. Pertahankan pairing-only dan HOLD kedua rilis. Hindari reboot, pengiriman nyata, dan perubahan Tailscale/Hermes.
+
+### Kelanjutan observasi, 11 Desember 2026 pukul 01.44 WIB
+
+Status **PENDING**. Task Windows yang sama masih Running dengan runner PID 2408. Baseline lokal dan remote saat pemeriksaan adalah `4ec05818573b20b6be1038c9392fdeca4e7db3b3`. Rekonsiliasi independen membaca 84 sampel valid, nol gagal, tick 0–83, dan nol timestamp duplikat atau tick hilang. Sampel pertama dan terakhir membentang 4.980,011 detik dengan interval 59,981–60,023 detik. `summary.json` belum tersedia. Target akhir tetap 1.441 sampel dan 24 jam, diperkirakan 12 Desember 2026 pukul 00.20.32 WIB.
+
+Worker PID 16240 sama pada semua sampel, uptime 679,204–5.658,987 detik dan watchdog PID 13480 sudah aktif sebelum observasi. Nol kecocokan event Application 1000, 1001, 1002, dan 1026 terkait Charisna pada rentang yang diperiksa. HTTPS 200, satu grup aktif, kedua antrean kosong, WhatsApp tersambung tanpa perubahan timestamp koneksi, dan `providerSendCalls=0` pada semua sampel. Belum ada indikasi reset counter. Bukti ini mencakup sampel yang telah tersedia.
+
+CPU rata-rata 0,075% per inti, puncak 1,546%. RSS rata-rata 121,4 MiB, puncak 123,6 MiB. Heartbeat maksimum 1.977 ms dan satu -1 ms pernah tercatat saat waktu sampel diambil sebelum pembacaan health. SQLite utama dan log aktif tetap 155.648 dan 1.084 byte. WAL naik 4.120 byte, ruang bebas terendah 37.416.435.712 byte. Integritas SQLite akhir **PENDING**.
+
+Hash EXE dan app.asar terpasang cocok dengan arsip kandidat `3542159d5490e211837c7b4623b31e79b9ea134a`. Hash installer kembali cocok dengan SHA-256 yang disetujui. Hermes lokal memberi 302. Perangkat dan rilis tetap pada status terdahulu. Bukti Phase 1–7 tetap tersedia.
+
+Rekonsiliasi dan sanitasi diuji dengan fixture terisolasi. Skrip lokal `reconcile-phase8.mjs` dan laporan sementara berada pada folder review yang namanya berasal dari nilai locator Phase 8 dengan akhiran `-review`. Setelah task selesai, rekonsiliasi data mentah dan ringkasan asli serta verifikasi ulang hash dan log sebelum memperbarui laporan hasil uji, commit dan push dokumentasi final.
+
+
+Pemeriksaan lanjutan pada 11 Desember 2026 sekitar 01.48 WIB mencatat 88 sampel valid dan nol gagal selama 5.219,994 detik, tanpa timestamp duplikat atau tick hilang. PID 16240, HTTPS 200, dan counter kirim 0 pada semua sampel. Task masih Running, tanpa ringkasan akhir atau berkas insiden. RC.1 dan Stable tetap HOLD.
+
 ### Checkpoint review sementara
 
 Pada 11 Desember 2026 pukul 01.34 WIB, task yang sama tetap Running. Baseline review `b9c0d475fc761e23e454d4d3a2d5397a3574e4c0`. File mentah mencakup 75 sampel valid dan nol gagal, dengan tick 0–74 berurutan selama 4.440,006 detik dan gap terbesar 60,023 detik. `summary.json` dan `INCIDENT.json` belum ada. Target tetap 24 jam dan 1.441 sampel. Status **PENDING**.
