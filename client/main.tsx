@@ -580,6 +580,11 @@ function App() {
                     setData(undefined);
                     await check();
                   }, 'Seluruh sesi perangkat dicabut.')}
+                  onRevokeCurrent={id => void perform(async () => {
+                    await request('sessions/revoke', { id });
+                    setData(undefined);
+                    await check();
+                  }, 'Sesi perangkat saat ini dicabut.')}
                 />
               )}
               {page === 'Integrasi' && <IntegrationHubPage data={data} onNavigate={navigate} />}

@@ -10,6 +10,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { hashPassword, hashSessionToken, sessionManager } from '../server/auth.mjs';
 import { openStore, SCHEMA_VERSION } from '../server/store.mjs';
 import { prepareDatabase } from '../server/data-recovery.mjs';
+import { createServeBridge } from '../scripts/tailscale-bridge.mjs';
 
 async function freePort() {
   const srv = createServer();
@@ -211,7 +212,8 @@ test('sliding renewal rotates token and rejects expired session, and schema 4 mi
     assert.ok(rotateHeaders['set-cookie']);
     const newCookie = rotateHeaders['set-cookie'].split(';')[0];
     assert.notEqual(newCookie, rawCookie);
-    assert.equal(mgr.account({ headers: { cookie: rawCookie } }), null);
+    assert.equal(mgr.account({ headers: { cookie: rawCookie } }, Date.now() + 10_000), 'owner');
+    assert.equal(mgr.account({ headers: { cookie: rawCookie } }, Date.now() + 65_000), null);
     assert.equal(mgr.account({ headers: { cookie: newCookie } }), 'owner');
 
     // Expire token and confirm rejection
@@ -224,4 +226,122 @@ test('sliding renewal rotates token and rejects expired session, and schema 4 mi
 
   const memDb = openStore(':memory:');
   memDb.close();
+});
+
+test('two-tab concurrent 24h rotation, remote bridge Secure cookies & route guards, and self-session revocation work safely', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'charisna-rot-bridge-'));
+  const port = await freePort();
+  const bridgePort = await freePort();
+  const worker = await startWorker(dir, port);
+  const localOrigin = 'http://127.0.0.1:' + port;
+  const remoteOrigin = 'https://charisna-test.ts.net';
+  const bridge = createServeBridge({
+    origin: remoteOrigin,
+    allowedLogin: 'owner@ts.example',
+    backendPort: port
+  });
+  await new Promise(resolve => bridge.listen(bridgePort, '127.0.0.1', resolve));
+  const bridgeBase = 'http://127.0.0.1:' + bridgePort;
+  const bridgeHeaders = {
+    'x-forwarded-host': 'charisna-test.ts.net',
+    'x-forwarded-proto': 'https',
+    'tailscale-user-login': 'owner@ts.example',
+    Origin: remoteOrigin
+  };
+
+  try {
+    const password = 'owner-bridge-password-123';
+    // Setup rejected via remote bridge (403)
+    assert.equal((await fetch(bridgeBase + '/api/setup', {
+      method: 'POST',
+      headers: { ...bridgeHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Hacker', password })
+    })).status, 403);
+
+    // Local setup succeeds
+    assert.equal((await fetch(localOrigin + '/api/setup', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'Owner', password })
+    })).status, 200);
+
+    // Remote login via Tailscale bridge sets HttpOnly; SameSite=Strict; Secure
+    const remoteLogin = await fetch(bridgeBase + '/api/login', {
+      method: 'POST',
+      headers: { ...bridgeHeaders, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ username: 'owner', password, remember: true, durationDays: 90 })
+    });
+    assert.equal(remoteLogin.status, 200);
+    const remoteSetCookie = remoteLogin.headers.get('set-cookie');
+    assert.match(remoteSetCookie, /HttpOnly/);
+    assert.match(remoteSetCookie, /SameSite=Strict/);
+    assert.match(remoteSetCookie, /; Secure/);
+    const remoteCookie = remoteSetCookie.split(';')[0];
+
+    // Sensitive routes stay blocked through remote bridge even with valid Owner session
+    for (const [m, p, b] of [
+      ['GET', '/api/health', null],
+      ['POST', '/api/connect', { acknowledge: true }],
+      ['POST', '/api/whatsapp/reconnect', {}],
+      ['POST', '/api/account/password', { currentPassword: password, newPassword: 'new-password-1234' }],
+      ['POST', '/api/backup/restore', { confirm: 'PULIHKAN', password, created: 1 }],
+      ['POST', '/api/system/maintenance', { confirm: 'HENTIKAN', password }]
+    ]) {
+      const r = await fetch(bridgeBase + p, {
+        method: m,
+        headers: { ...bridgeHeaders, cookie: remoteCookie, ...(b ? { 'Content-Type': 'application/json' } : {}) },
+        body: b ? JSON.stringify(b) : undefined
+      });
+      assert.equal(r.status, 403, `Expected 403 on remote ${p}`);
+    }
+
+    // Age session past 24h to trigger sliding rotation across TWO concurrent tabs
+    const db = new DatabaseSync(join(dir, 'charisna.sqlite'));
+    try {
+      db.prepare('UPDATE trusted_sessions SET last_seen=?').run(Date.now() - 25 * 3600_000);
+    } finally {
+      db.close();
+    }
+
+    const [tab1, tab2] = await Promise.all([
+      fetch(bridgeBase + '/api/session', { headers: { 'x-forwarded-host': 'charisna-test.ts.net', 'x-forwarded-proto': 'https', 'tailscale-user-login': 'owner@ts.example', cookie: remoteCookie } }),
+      fetch(bridgeBase + '/api/session', { headers: { 'x-forwarded-host': 'charisna-test.ts.net', 'x-forwarded-proto': 'https', 'tailscale-user-login': 'owner@ts.example', cookie: remoteCookie } })
+    ]);
+    assert.equal(tab1.status, 200);
+    assert.equal(tab2.status, 200);
+    assert.equal((await tab1.json()).signedIn, true);
+    assert.equal((await tab2.json()).signedIn, true);
+    const setCookies = [tab1.headers.get('set-cookie'), tab2.headers.get('set-cookie')].filter(Boolean);
+    assert.equal(setCookies.length, 1, 'Exactly one tab wins atomic CAS rotation');
+    assert.match(setCookies[0], /; Secure/);
+    const rotatedCookie = setCookies[0].split(';')[0];
+    assert.notEqual(rotatedCookie, remoteCookie);
+
+    // Pre-rotation cookie still works inside 60s grace, expires when prev_valid_until passes
+    assert.equal((await fetch(localOrigin + '/api/dashboard', { headers: { cookie: remoteCookie } })).status, 200);
+    const dbExpireGrace = new DatabaseSync(join(dir, 'charisna.sqlite'));
+    try {
+      dbExpireGrace.prepare('UPDATE trusted_sessions SET prev_valid_until=?').run(Date.now() - 1000);
+    } finally {
+      dbExpireGrace.close();
+    }
+    assert.equal((await fetch(localOrigin + '/api/dashboard', { headers: { cookie: remoteCookie } })).status, 401);
+    assert.equal((await fetch(localOrigin + '/api/dashboard', { headers: { cookie: rotatedCookie } })).status, 200);
+
+    // Current device self-revocation clears cookie and locks out immediately
+    const listRes = await (await fetch(localOrigin + '/api/sessions', { headers: { cookie: rotatedCookie } })).json();
+    assert.ok(listRes.currentId);
+    const revokeSelf = await fetch(localOrigin + '/api/sessions/revoke', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', cookie: rotatedCookie },
+      body: JSON.stringify({ id: listRes.currentId })
+    });
+    assert.equal(revokeSelf.status, 200);
+    assert.match(revokeSelf.headers.get('set-cookie'), /Max-Age=0/);
+    assert.equal((await fetch(localOrigin + '/api/dashboard', { headers: { cookie: rotatedCookie } })).status, 401);
+  } finally {
+    await new Promise(resolve => bridge.close(resolve));
+    await stopWorker(worker);
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
 });

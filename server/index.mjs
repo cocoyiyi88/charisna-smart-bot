@@ -21,7 +21,7 @@ import { createWhatsApp } from './whatsapp.mjs';
 import { acceptWhatsAppPhoto } from './whatsapp-photos.mjs';
 import { groupsFor, permits, saveAdminGrants, staffAccess } from './permissions.mjs';
 import { hashPassword, verifyPassword, sessionManager } from './auth.mjs';
-import { saveAutomation, duplicateAutomation, dryRunAutomation, evaluateAutomations } from './automations.mjs';
+import { saveAutomation, duplicateAutomation, dryRunAutomation, evaluateAutomations, triggerCommandAutomations, assertAutomationActivatable, markAutomationDeliveredByMessageId } from './automations.mjs';
 import { addNotification, listNotifications, markNotificationsRead, getQuietHours, setQuietHours } from './notifications.mjs';
 import { computeAnalytics, readSanitizedLogs, readFileSizes, buildSanitizedDiagnostics, runGlobalSearch } from './analytics.mjs';
 
@@ -34,7 +34,7 @@ let db, interval, backups, heartbeat=Date.now(), failures=0, retryAt=0, running,
 const sessions = sessionManager(()=>db);
 const activeAutomationRuns = new Set();
 const isGlobalPause = () => Boolean(db?.prepare("SELECT value FROM app_settings WHERE key='global_pause'").get()?.value === '1');
-const isSecureRequest = req => Boolean(req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https');
+const isSecureRequest = req => Boolean(req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https' || req.headers['x-charisna-proxy'] === 'tailscale-bridge');
 const notifySafe = entry => { try { if (db) addNotification(db, entry); } catch {} };
 let network, networkError;
 try {network=networkDashboard();}
@@ -51,17 +51,23 @@ const onWaStatus = (nextStatus, prevStatus, detail) => {
     notifySafe({ category: 'whatsapp_disconnected', severity: nextStatus === 'authentication' ? 'critical' : 'warning', title: 'Koneksi WhatsApp berubah', body: `${prevStatus} → ${nextStatus}. ${detail}`, page: 'WhatsApp' });
   }
 };
+const handleIncomingCommand = event => {
+  if (restoring || pairingOnly || !sendAllowed || isGlobalPause()) return null;
+  const answer = routeCommand(db, event, Date.now(), { pairingOnly, sendAllowed, isGlobalPause });
+  triggerCommandAutomations(db, event, Date.now(), { pairingOnly, sendAllowed, isGlobalPause, activeRunIds: activeAutomationRuns }, notifySafe);
+  return answer;
+};
 const provider = providerKind==='whatsapp'
   ? createWhatsApp(
       join(data,'whatsapp'),
-      event=>(restoring || pairingOnly || !sendAllowed || isGlobalPause())?null:routeCommand(db,event,Date.now(),{pairingOnly,sendAllowed}),
+      handleIncomingCommand,
       (event,download)=>(restoring || stopping || pairingOnly || !sendAllowed || isGlobalPause())?Promise.resolve(false):acceptWhatsAppPhoto(db,event,download,()=>!restoring && !stopping && !pairingOnly && sendAllowed && !isGlobalPause()),
-      {deliveryMode:'live', onStatus:onWaStatus}
+      {deliveryMode:'live', onStatus:onWaStatus, isPaused:isGlobalPause, onReceipt:msgId=>{if (db) markAutomationDeliveredByMessageId(db,msgId);}}
     )
   : providerKind==='pairing'
     ? createWhatsApp(join(data,'whatsapp'),null,null,{deliveryMode:'pairing', onStatus:onWaStatus})
     : providerKind==='mock' || providerKind==='mock-pairing'
-      ? createMockWhatsApp({pairingOnly})
+      ? createMockWhatsApp({pairingOnly, isPaused:isGlobalPause})
       : {
           status:'disconnected',
           connected:false,
@@ -175,7 +181,7 @@ async function api(req,res,path,local,url) {
   }
   if (!actor) fail(401,'Masuk terlebih dahulu.');
   if (method==='POST' && path==='/api/logout') {
-    sessions.clear(res,req);
+    sessions.clear(res,req,isSecureRequest(req));
     audit('Keluar',actor.username || 'owner');
     return {ok:true};
   }
@@ -191,11 +197,13 @@ async function api(req,res,path,local,url) {
   }
   if (method==='POST' && path==='/api/sessions/revoke') {
     const body = await input(req);
+    const secure = isSecureRequest(req);
     if (body.all === true) {
       const keepId = body.keepCurrent ? sessionInfo?.id : null;
       const count = (actor.role==='owner' && body.scope==='all_users')
         ? sessions.revokeAll(keepId)
         : sessions.revoke(actor.username || 'owner', keepId);
+      if (!body.keepCurrent) sessions.clearCookieOnly(res, secure);
       audit('Sesi perangkat dicabut', String(count));
       return { ok: true, revoked: count };
     }
@@ -203,6 +211,7 @@ async function api(req,res,path,local,url) {
     const accountScope = actor.role==='owner' ? null : actor.username;
     const count = sessions.revokeById(id, accountScope);
     if (!count) fail(404, 'Sesi perangkat tidak ditemukan.');
+    if (id === sessionInfo?.id) sessions.clearCookieOnly(res, secure);
     audit('Sesi perangkat dicabut', id);
     return { ok: true, revoked: count };
   }
@@ -437,9 +446,10 @@ async function api(req,res,path,local,url) {
     }
     case '/api/automation/status': {
       if (typeof body.enabled!=='boolean') fail(400,'Status automation tidak valid.');
-      if (!db.prepare('UPDATE automations SET enabled=?, updated_at=? WHERE id=?').run(Number(body.enabled), Date.now(), Number(body.id)).changes) {
-        fail(404, 'Automation tidak ditemukan.');
-      }
+      const row = db.prepare('SELECT * FROM automations WHERE id=?').get(Number(body.id));
+      if (!row) fail(404, 'Automation tidak ditemukan.');
+      if (body.enabled) assertAutomationActivatable(db, row);
+      db.prepare('UPDATE automations SET enabled=?, updated_at=? WHERE id=?').run(Number(body.enabled), Date.now(), Number(body.id));
       audit(body.enabled?'Automation diaktifkan':'Automation dinonaktifkan', String(body.id));
       break;
     }
@@ -660,19 +670,18 @@ server.listen(port,'127.0.0.1',async () => {
     try {const disk=statfsSync(data);storage={free:disk.bavail*disk.bsize,total:disk.blocks*disk.bsize};}
     catch {storage=null;}
     running=(async()=>{
-      const globalPause=isGlobalPause();
       const now=Date.now();
-      if (providerKind!=='disabled' && !pairingOnly && sendAllowed && !globalPause) {
+      if (providerKind!=='disabled' && !pairingOnly && sendAllowed && !isGlobalPause()) {
         fillQueue(db,now,{
           pairingOnly,
           sendAllowed,
-          globalPause,
+          isGlobalPause,
           notBefore:providerKind==='whatsapp'?workerStartedAt:undefined
         });
-        homestayDue(db,now,{pairingOnly,sendAllowed,globalPause});
-        evaluateAutomations(db,now,{pairingOnly,sendAllowed,globalPause,activeRunIds:activeAutomationRuns},notifySafe);
-        await deliver(db,provider,{globalPause});
-        await deliverHomestay(db,provider,{globalPause});
+        if (!isGlobalPause()) homestayDue(db,now,{pairingOnly,sendAllowed,isGlobalPause});
+        if (!isGlobalPause()) evaluateAutomations(db,now,{pairingOnly,sendAllowed,isGlobalPause,activeRunIds:activeAutomationRuns},notifySafe);
+        if (!isGlobalPause()) await deliver(db,provider,{isGlobalPause});
+        if (!isGlobalPause()) await deliverHomestay(db,provider,{isGlobalPause});
       }
       if (now-lastMetricAt>=60_000) {
         lastMetricAt=now;

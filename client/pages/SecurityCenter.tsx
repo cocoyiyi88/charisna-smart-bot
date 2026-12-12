@@ -8,12 +8,14 @@ export function SecurityCenterPage({
   data,
   busy,
   mutate,
-  onLogoutAll
+  onLogoutAll,
+  onRevokeCurrent
 }: {
   data: Dashboard;
   busy: boolean;
   mutate: (path: string, body: object, message: string) => Promise<void>;
   onLogoutAll: () => void;
+  onRevokeCurrent: (id: string) => void;
 }) {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -60,7 +62,16 @@ export function SecurityCenterPage({
                   </div>
                   <div className="row-actions">
                     <span className={`status ${s.current ? 'good' : 'info'}`}>{s.persistent ? 'Trusted' : 'Sementara'}</span>
-                    {!s.current && (
+                    {s.current ? (
+                      <button
+                        type="button"
+                        className="danger-btn sm-btn"
+                        disabled={busy}
+                        onClick={() => onRevokeCurrent(s.id)}
+                      >
+                        Cabut sesi ini
+                      </button>
+                    ) : (
                       <button
                         type="button"
                         className="danger-btn sm-btn"

@@ -58,6 +58,8 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
   let maskedNumber = readMaskedCredsNumber(directory);
   const connectionEvents = [];
   const onStatus = typeof options.onStatus === 'function' ? options.onStatus : null;
+  const isPaused = typeof options.isPaused === 'function' ? options.isPaused : null;
+  const onReceipt = typeof options.onReceipt === 'function' ? options.onReceipt : null;
 
   function recordStatus(nextStatus, detail = '') {
     const prev = provider.status;
@@ -80,8 +82,18 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
     }
   }
 
+  function assertNotPaused() {
+    if (isPaused && isPaused()) {
+      throw Object.assign(new Error('Pengiriman ditahan karena jeda global aktif.'), {
+        code: 'GLOBAL_PAUSE_ACTIVE',
+        status: 409
+      });
+    }
+  }
+
   async function sendGuarded(targetSocket, jid, payload) {
     assertSendAllowed();
+    assertNotPaused();
     if (!targetSocket || !provider.connected) throw new Error('WhatsApp terputus.');
     sendCalls += 1;
     return targetSocket.sendMessage(jid, payload);
@@ -118,11 +130,11 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
           if (type!=='notify' || socket!==current || pairingOnly || !canSend) return;
           void (async()=>{
             for (const message of messages) {
-              if (socket!==current || pairingOnly || !canSend) return;
+              if (socket!==current || pairingOnly || !canSend || (isPaused && isPaused())) return;
               const key=message.key;
               if (!key.remoteJid?.endsWith('@g.us') || !key.participant || key.fromMe) continue;
               const senders=await resolveSenders(current,key);
-              if (!senders.length || socket!==current || pairingOnly || !canSend) continue;
+              if (!senders.length || socket!==current || pairingOnly || !canSend || (isPaused && isPaused())) continue;
               const sender=senders[0];
               const content=message.message?.ephemeralMessage?.message || message.message;
               const image=content?.imageMessage;
@@ -132,7 +144,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
                 const event={id:key.id,group:key.remoteJid,sender,senders,caption:image.caption,mime:image.mimetype,
                   sentAt:Number(message.messageTimestamp)*1000};
                 void handlePhoto(event,async()=>{
-                  if (current!==socket || pairingOnly || !canSend) return null;
+                  if (current!==socket || pairingOnly || !canSend || (isPaused && isPaused())) return null;
                   const stream=await downloadContentFromMessage(image,'image',{options:{signal:AbortSignal.timeout(12000)}});
                   const chunks=[];
                   let bytes=0;
@@ -145,16 +157,27 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
                 }).catch(()=>{}).finally(()=>{downloading--;});
                 continue;
               }
-              if (!handleCommand) continue;
+              if (!handleCommand || (isPaused && isPaused())) continue;
               const text=content?.conversation || content?.extendedTextMessage?.text || '';
               try {
+                if (isPaused && isPaused()) continue;
                 const answer=handleCommand({id:key.id,group:key.remoteJid,sender,senders,text,fromMe:key.fromMe});
-                if (answer) void sendGuarded(current,key.remoteJid,{text:answer}).catch(()=>{});
+                if (answer && !(isPaused && isPaused())) void sendGuarded(current,key.remoteJid,{text:answer}).catch(()=>{});
               } catch {
                 // Do not log group content or WhatsApp identifiers.
               }
             }
           })();
+        });
+        socket.ev.on('messages.update', updates => {
+          if (!onReceipt || !Array.isArray(updates)) return;
+          for (const item of updates) {
+            const msgId = item?.key?.id;
+            const status = Number(item?.update?.status);
+            if (msgId && status >= 3) {
+              try { onReceipt(String(msgId)); } catch {}
+            }
+          }
         });
         socket.ev.on('creds.update', () => {
           if (socket === current && attempt === generation) saveCreds().catch(() => { this.status='error'; });
@@ -207,6 +230,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
     },
     async send(id,text,attachment) {
       assertSendAllowed();
+      assertNotPaused();
       if (!this.connected) throw new Error('WhatsApp terputus.');
       let payload;
       if (!attachment) payload={text};
@@ -215,7 +239,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
       } else {
         payload={image:Buffer.from(attachment.content),mimetype:attachment.mime,caption:text};
       }
-      await sendGuarded(socket,id,payload);
+      return await sendGuarded(socket,id,payload);
     }
   };
   return provider;

@@ -3,23 +3,37 @@ import { Copy, Play, Plus, Trash2, Workflow } from 'lucide-react';
 import { parseJsonSafe, request, wibDateTime } from '../api';
 import type { AutomationItem, AutomationRun, Group, TemplateItem } from '../types';
 
-const TRIGGERS = [
+const TRIGGERS: [string, string, boolean?][] = [
   ['schedule_time', 'Waktu tertentu (WIB harian)'],
   ['schedule_recurring', 'Jadwal berulang (interval)'],
   ['weekday', 'Hari & jam tertentu'],
   ['checklist_done', 'Checklist Homestay selesai'],
   ['checklist_pending', 'Checklist Homestay belum selesai'],
   ['whatsapp_command', 'Perintah WhatsApp yang diizinkan'],
-  ['integration_event', 'Kondisi data integrasi resmi']
+  ['integration_event', 'Kondisi data integrasi resmi (Belum tersedia — menunggu API integrasi)', true]
 ];
 
-const ACTIONS = [
+const ACTIONS: [string, string, boolean?][] = [
   ['send_reminder', 'Kirim pengingat ke grup'],
   ['send_template', 'Kirim dari template'],
   ['send_report', 'Kirim laporan Homestay'],
+  ['send_attachment', 'Kirim lampiran (Belum aktif — gunakan Smart Scheduler)', true],
   ['create_notification', 'Buat notifikasi internal'],
   ['schedule_followup', 'Jadwalkan follow-up']
 ];
+
+function runStatusInfo(status: string): [string, string] {
+  switch (status) {
+    case 'evaluated': return ['info', 'Dievaluasi'];
+    case 'queued': return ['info', 'Masuk Antrean'];
+    case 'provider_called': return ['good', 'Kirim Dipanggil'];
+    case 'delivered': return ['good', 'Diterima'];
+    case 'uncertain': return ['warn', 'Ragu-ragu'];
+    case 'failed': return ['bad', 'Gagal'];
+    case 'cancelled': return ['warn', 'Dibatalkan'];
+    default: return ['info', status];
+  }
+}
 
 const DAYS = [
   [1, 'Sen'], [2, 'Sel'], [3, 'Rab'], [4, 'Kam'], [5, 'Jum'], [6, 'Sab'], [0, 'Min']
@@ -47,6 +61,8 @@ export function AutomationStudioPage({
   const [triggerType, setTriggerType] = useState('schedule_time');
   const [time, setTime] = useState('08:00');
   const [intervalMinutes, setIntervalMinutes] = useState(60);
+  const [command, setCommand] = useState('ping');
+  const [commandRole, setCommandRole] = useState<'any' | 'owner'>('any');
   const [days, setDays] = useState<number[]>([1, 2, 3, 4, 5]);
   const [groupId, setGroupId] = useState(activeGroups[0]?.id ?? '');
   const [moduleState, setModuleState] = useState('');
@@ -68,6 +84,8 @@ export function AutomationStudioPage({
     setTriggerType(item.trigger_type);
     setTime(String(tc.time || '08:00'));
     setIntervalMinutes(Number(tc.intervalMinutes || 60));
+    setCommand(String(tc.command || 'ping'));
+    setCommandRole(cond.role === 'owner' ? 'owner' : 'any');
     setDays(Array.isArray(cond.days) ? cond.days.map(Number) : [1, 2, 3, 4, 5]);
     setGroupId(String(ac.groupId || cond.groupId || tc.groupId || activeGroups[0]?.id || ''));
     setModuleState(String(cond.moduleState || ''));
@@ -86,6 +104,8 @@ export function AutomationStudioPage({
     setEnabled(false);
     setTriggerType('schedule_time');
     setTime('08:00');
+    setCommand('ping');
+    setCommandRole('any');
     setMessage('');
     setDryResult(null);
   }
@@ -96,8 +116,8 @@ export function AutomationStudioPage({
       name,
       enabled,
       triggerType,
-      triggerConfig: { time, intervalMinutes, days, groupId },
-      conditions: { days, groupId, moduleState },
+      triggerConfig: { time, intervalMinutes, days, groupId, command },
+      conditions: { days, groupId, moduleState, role: commandRole },
       actionType,
       actionConfig: { groupId, templateId: templateId ? Number(templateId) : undefined, message, delayMinutes },
       cooldownMinutes,
@@ -134,13 +154,18 @@ export function AutomationStudioPage({
             <label>
               WHEN (Trigger)
               <select value={triggerType} onChange={e => setTriggerType(e.target.value)}>
-                {TRIGGERS.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+                {TRIGGERS.map(([val, lbl, off]) => <option key={val} value={val} disabled={Boolean(off)}>{lbl}</option>)}
               </select>
             </label>
             {triggerType === 'schedule_recurring' ? (
               <label>
                 Interval (menit, min 15)
                 <input type="number" min={15} max={1440} value={intervalMinutes} onChange={e => setIntervalMinutes(Number(e.target.value))} />
+              </label>
+            ) : triggerType === 'whatsapp_command' ? (
+              <label>
+                Perintah WhatsApp (tanpa !)
+                <input value={command} onChange={e => setCommand(e.target.value)} maxLength={24} placeholder="Contoh: ping atau tugas" />
               </label>
             ) : (
               <label>
@@ -149,6 +174,15 @@ export function AutomationStudioPage({
               </label>
             )}
           </div>
+          {triggerType === 'whatsapp_command' && (
+            <label>
+              Hak pengirim perintah
+              <select value={commandRole} onChange={e => setCommandRole(e.target.value === 'owner' ? 'owner' : 'any')}>
+                <option value="any">Anggota terdaftar pada grup</option>
+                <option value="owner">Hanya Owner / Admin grup</option>
+              </select>
+            </label>
+          )}
 
           <div>
             <span style={{ fontWeight: 600, fontSize: '0.86rem', display: 'block', marginBottom: 6 }}>IF (Hari & Kondisi)</span>
@@ -191,7 +225,7 @@ export function AutomationStudioPage({
             <label>
               THEN (Aksi)
               <select value={actionType} onChange={e => setActionType(e.target.value)}>
-                {ACTIONS.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+                {ACTIONS.map(([val, lbl, off]) => <option key={val} value={val} disabled={Boolean(off)}>{lbl}</option>)}
               </select>
             </label>
             {actionType === 'send_template' ? (
@@ -314,15 +348,21 @@ export function AutomationStudioPage({
           </div>
           {runs.length ? (
             <ul className="rows">
-              {runs.slice(0, 15).map(run => (
-                <li key={run.id}>
-                  <div>
-                    <strong>{run.automation_name}</strong>
-                    <span className="sub">{run.mode} · {run.status} · {run.detail}</span>
-                  </div>
-                  <time>{wibDateTime.format(run.ran_at)} WIB</time>
-                </li>
-              ))}
+              {runs.slice(0, 15).map(run => {
+                const [tone, label] = runStatusInfo(run.status);
+                return (
+                  <li key={run.id}>
+                    <div>
+                      <strong>{run.automation_name}</strong>
+                      <span className="sub">{run.mode} · {run.detail}</span>
+                    </div>
+                    <div className="row-actions">
+                      <span className={`status ${tone}`}>{label}</span>
+                      <time>{wibDateTime.format(run.ran_at)} WIB</time>
+                    </div>
+                  </li>
+                );
+              })}
             </ul>
           ) : (
             <p className="empty">Belum ada riwayat eksekusi automation.</p>

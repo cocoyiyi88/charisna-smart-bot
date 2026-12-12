@@ -82,6 +82,8 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS trusted_sessions (
       id TEXT PRIMARY KEY,
       token_hash TEXT UNIQUE NOT NULL,
+      prev_token_hash TEXT,
+      prev_valid_until INTEGER,
       account TEXT NOT NULL,
       device_label TEXT NOT NULL,
       user_agent TEXT NOT NULL,
@@ -93,6 +95,7 @@ export function openStore(path) {
       revoked_at INTEGER
     );
     CREATE INDEX IF NOT EXISTS trusted_sessions_account ON trusted_sessions(account, expires_at);
+    CREATE INDEX IF NOT EXISTS trusted_sessions_prev ON trusted_sessions(prev_token_hash);
     CREATE TABLE IF NOT EXISTS automations (
       id INTEGER PRIMARY KEY,
       name TEXT NOT NULL,
@@ -119,6 +122,14 @@ export function openStore(path) {
       UNIQUE(automation_id, idempotency_key)
     );
     CREATE INDEX IF NOT EXISTS automation_runs_auto ON automation_runs(automation_id, ran_at DESC);
+    CREATE TABLE IF NOT EXISTS automation_run_links (
+      run_id INTEGER PRIMARY KEY REFERENCES automation_runs(id) ON DELETE CASCADE,
+      reminder_id INTEGER NOT NULL REFERENCES reminders(id) ON DELETE CASCADE,
+      queue_id INTEGER REFERENCES queue(id) ON DELETE SET NULL,
+      provider_msg_id TEXT
+    );
+    CREATE INDEX IF NOT EXISTS automation_run_links_rem ON automation_run_links(reminder_id);
+    CREATE INDEX IF NOT EXISTS automation_run_links_queue ON automation_run_links(queue_id);
     CREATE TABLE IF NOT EXISTS notifications (
       id INTEGER PRIMARY KEY,
       created_at INTEGER NOT NULL,
@@ -155,6 +166,10 @@ export function openStore(path) {
     PRAGMA user_version = ${SCHEMA_VERSION};
     COMMIT;
   `);
+  const sessionCols = new Set(db.prepare('PRAGMA table_info(trusted_sessions)').all().map(c => c.name));
+  if (!sessionCols.has('prev_token_hash')) db.exec('ALTER TABLE trusted_sessions ADD COLUMN prev_token_hash TEXT');
+  if (!sessionCols.has('prev_valid_until')) db.exec('ALTER TABLE trusted_sessions ADD COLUMN prev_valid_until INTEGER');
+  db.exec('CREATE INDEX IF NOT EXISTS trusted_sessions_prev ON trusted_sessions(prev_token_hash)');
   } catch(error) { db.close(); throw error; }
   return db;
 }

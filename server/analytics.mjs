@@ -1,4 +1,4 @@
-import { existsSync, readFileSync, statSync } from 'node:fs';
+import { closeSync, existsSync, fstatSync, openSync, readSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { groupsFor, permits } from './permissions.mjs';
 
@@ -109,17 +109,38 @@ export function computeAnalytics(db, now = Date.now()) {
 
 export function sanitizeText(line) {
   return String(line)
-    .replace(/\b[\d-]{3,}@(?:s\.whatsapp\.net|g\.us|lid)\b/gi, '[REDACTED_JID]')
-    .replace(/[A-Za-z]:\\Users\\[^\\\s]+/gi, '[USER_HOME]')
-    .replace(/\/home\/[^/\s]+/gi, '[USER_HOME]')
-    .replace(/(?:token|password|secret|cookie|auth|key)=[^\s&;]+/gi, '[REDACTED_SECRET]');
+    .replace(/((?:proxy-)?authorization\s*:\s*)(?:bearer\s+\S+|basic\s+\S+|[^\r\n;,]+)/gi, '$1[REDACTED_AUTH]')
+    .replace(/\bBearer\s+[A-Za-z0-9._~+/=-]{8,}/gi, 'Bearer [REDACTED_TOKEN]')
+    .replace(/((?:set-)?cookie\s*:\s*)([^\r\n]+)/gi, '$1[REDACTED_COOKIE]')
+    .replace(/\bcharisna_session=[^;\s]+/gi, 'charisna_session=[REDACTED_TOKEN]')
+    .replace(/("(?:password|passwd|pwd|token|access_token|refresh_token|secret|client_secret|api_?key|private_?key|noiseKey|signedIdentityKey|signedPreKey|advSecretKey|auth|cookie)"\s*:\s*)"[^"]*"/gi, '$1"[REDACTED_SECRET]"')
+    .replace(/\b(?:token|password|passwd|pwd|secret|cookie|auth|api_?key|private_?key|key)\s*[:=]\s*[^\s&;,"']+/gi, '[REDACTED_SECRET]')
+    .replace(/\b[\d-]+(?::\d+)?@(?:s\.whatsapp\.net|g\.us|lid|broadcast|newsletter)\b/gi, '[REDACTED_JID]')
+    .replace(/[A-Za-z]:[\\/]Users[\\/][^\\/\r\n"']+/gi, '[USER_HOME]')
+    .replace(/\/(?:home|Users)\/[^/\s\r\n"']+/g, '[USER_HOME]');
 }
 
-export function readSanitizedLogs(dataDir, maxLines = 150) {
+export function readSanitizedLogs(dataDir, maxLines = 150, maxBytes = 65_536) {
   const file = join(dataDir, 'worker.log');
   if (!existsSync(file)) return [];
-  const raw = readFileSync(file, 'utf8');
-  return raw.split(/\r?\n/).filter(Boolean).slice(-maxLines).map(sanitizeText);
+  const cap = Math.max(1024, Math.min(262_144, Number(maxBytes) || 65_536));
+  const fd = openSync(file, 'r');
+  try {
+    const size = fstatSync(fd).size;
+    if (!size) return [];
+    const start = Math.max(0, size - cap);
+    const len = size - start;
+    const buf = Buffer.allocUnsafe(len);
+    const bytesRead = readSync(fd, buf, 0, len, start);
+    let text = buf.subarray(0, bytesRead).toString('utf8');
+    if (start > 0) {
+      const nl = text.indexOf('\n');
+      text = nl >= 0 ? text.slice(nl + 1) : '';
+    }
+    return text.split(/\r?\n/).filter(Boolean).slice(-maxLines).map(line => sanitizeText(line).slice(0, 500));
+  } finally {
+    closeSync(fd);
+  }
 }
 
 export function readFileSizes(dataDir) {
@@ -138,15 +159,15 @@ export function buildSanitizedDiagnostics(db, runtimeInfo) {
   const analytics = computeAnalytics(db);
   return {
     exportedAt: new Date().toISOString(),
-    version: runtimeInfo.version,
-    mode: runtimeInfo.mode,
-    provider: runtimeInfo.provider,
-    pairingOnly: runtimeInfo.pairingOnly,
-    sendAllowed: runtimeInfo.sendAllowed,
-    globalPause: runtimeInfo.globalPause,
-    schema: runtimeInfo.schema,
-    whatsappStatus: runtimeInfo.whatsappStatus,
-    reconnectCount: runtimeInfo.reconnectCount,
+    version: String(runtimeInfo.version || ''),
+    mode: String(runtimeInfo.mode || ''),
+    provider: String(runtimeInfo.provider || ''),
+    pairingOnly: Boolean(runtimeInfo.pairingOnly),
+    sendAllowed: Boolean(runtimeInfo.sendAllowed),
+    globalPause: Boolean(runtimeInfo.globalPause),
+    schema: Number(runtimeInfo.schema || 0),
+    whatsappStatus: String(runtimeInfo.whatsappStatus || 'disconnected'),
+    reconnectCount: Number(runtimeInfo.reconnectCount || 0),
     uptimeSeconds: Math.round(process.uptime()),
     workerRssBytes: process.memoryUsage.rss(),
     dbSizes: readFileSizes(runtimeInfo.dataDir),
@@ -157,7 +178,7 @@ export function buildSanitizedDiagnostics(db, runtimeInfo) {
     },
     groupsCount: db.prepare('SELECT count(*) AS c FROM groups').get().c,
     activeGroupsCount: db.prepare('SELECT count(*) AS c FROM groups WHERE active=1').get().c,
-    recentLogs: readSanitizedLogs(runtimeInfo.dataDir, 80)
+    recentLogs: readSanitizedLogs(runtimeInfo.dataDir, 80, 65_536)
   };
 }
 

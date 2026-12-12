@@ -1,4 +1,4 @@
-export function createMockWhatsApp({ pairingOnly = false } = {}) {
+export function createMockWhatsApp({ pairingOnly = false, isPaused = null } = {}) {
   const canSend = !pairingOnly;
   let sendCalls = 0;
   return {
@@ -18,6 +18,12 @@ export function createMockWhatsApp({ pairingOnly = false } = {}) {
         throw Object.assign(new Error('Pengiriman WhatsApp diblokir pada mode Pairing Only.'), {
           code:'PAIRING_ONLY_BLOCKED',
           status:403
+        });
+      }
+      if (typeof isPaused === 'function' && isPaused()) {
+        throw Object.assign(new Error('Pengiriman ditahan karena jeda global aktif.'), {
+          code:'GLOBAL_PAUSE_ACTIVE',
+          status:409
         });
       }
       if (!this.connected) throw new Error('Mock terputus.');
