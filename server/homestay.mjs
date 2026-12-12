@@ -79,19 +79,22 @@ export async function deliverHomestay(db,provider) {
 }
 export function routeCommand(db,event,now=Date.now(),options={}) {
   if (options?.pairingOnly || options?.sendAllowed===false) return null;
-  const {id,group,sender,text='',fromMe}=event;
+  const {id,group,text='',fromMe}=event;
+  const senders=[...(Array.isArray(event.senders)?event.senders:[]),event.sender]
+    .filter((value,index,all)=>typeof value==='string' && value && all.indexOf(value)===index);
   const match=/^!(\w+)(?:\s+([\s\S]*))?$/.exec(text.trim());
-  if (fromMe || !id || !match || !commands.includes(match[1])) return null;
+  if (fromMe || !id || !match || !commands.includes(match[1]) || !senders.length) return null;
   const [,command,argument='']=match;
-  const member=db.prepare(`SELECT m.owner FROM homestay_members m JOIN groups g ON g.id=m.group_id
-    WHERE m.group_id=? AND m.sender=? AND g.active=1`).get(group,sender);
+  const member=db.prepare(`SELECT m.sender,m.owner FROM homestay_members m JOIN groups g ON g.id=m.group_id
+    WHERE m.group_id=? AND m.sender IN (SELECT value FROM json_each(?)) AND g.active=1
+    ORDER BY m.owner DESC LIMIT 1`).get(group,JSON.stringify(senders));
   if (!member || (admin.has(command) && !member.owner)) return null;
   db.exec('BEGIN IMMEDIATE');
   try {
     if (!db.prepare('INSERT OR IGNORE INTO homestay_commands VALUES (?,?,?)').run(group,id,now).changes) {
       db.exec('COMMIT'); return null;
     }
-    const answer=answerCommand(db,group,sender,command,argument,now,member.owner);
+    const answer=answerCommand(db,group,member.sender,command,argument,now,member.owner);
     db.exec('COMMIT');
     return answer;
   } catch (error) {db.exec('ROLLBACK'); throw error;}

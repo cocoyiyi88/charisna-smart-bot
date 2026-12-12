@@ -19,7 +19,7 @@ import { planHomestay, homestayDue, deliverHomestay, routeCommand } from '../ser
 import { renderReminder } from '../server/templates.mjs';
 import { createServeBridge } from '../scripts/tailscale-bridge.mjs';
 
-function fakeBaileysHarness() {
+function fakeBaileysHarness(options = {}) {
   const sockets = [];
   const sentMessages = [];
   let saveCredsCalls = 0;
@@ -30,6 +30,13 @@ function fakeBaileysHarness() {
       const sock = {
         ev,
         end() {},
+        signalRepository: {
+          lidMapping: {
+            async getPNForLID(lid) {
+              return options.lidMap?.[lid] ?? null;
+            }
+          }
+        },
         async groupFetchAllParticipating() {
           return {
             'khusus@g.us': { id: 'khusus@g.us', subject: 'Khusus' },
@@ -1054,6 +1061,73 @@ test('proxy guard blocks spoofed localhost, Forwarded/X-Forwarded-For, invalid H
       worker.kill();
       await exited;
     }
+    await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
+
+test('live WhatsApp resolves participantAlt, device suffix, lidMapping, and ephemeral messages for registered members', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'charisna-wa-lid-'));
+  const db = openStore(':memory:');
+  db.exec("INSERT INTO groups VALUES ('khusus@g.us', 'Khusus', 1)");
+  planHomestay(db, 'khusus@g.us', '8617157857604@s.whatsapp.net');
+  const harness = fakeBaileysHarness({
+    lidMap: { '555666@lid': '8617157857604:2@s.whatsapp.net' }
+  });
+  const provider = createWhatsApp(
+    folder,
+    event => routeCommand(db, event, Date.parse('2026-12-12T08:00:00+07:00'), { pairingOnly: false, sendAllowed: true }),
+    null,
+    { deliveryMode: 'live', loadBaileys: harness.loadBaileys }
+  );
+
+  try {
+    await provider.connect();
+    const sock = harness.sockets[0];
+    sock.ev.emit('connection.update', { connection: 'open' });
+
+    sock.ev.emit('messages.upsert', {
+      type: 'notify',
+      messages: [
+        {
+          key: {
+            id: 'msg-alt-1',
+            remoteJid: 'khusus@g.us',
+            participant: '111222@lid',
+            participantAlt: '8617157857604:12@s.whatsapp.net',
+            fromMe: false
+          },
+          message: { conversation: '!ping' }
+        },
+        {
+          key: {
+            id: 'msg-lidmap-2',
+            remoteJid: 'khusus@g.us',
+            participant: '555666@lid',
+            fromMe: false
+          },
+          message: { ephemeralMessage: { message: { extendedTextMessage: { text: '!ping' } } } }
+        },
+        {
+          key: {
+            id: 'msg-unknown-3',
+            remoteJid: 'khusus@g.us',
+            participant: '999999@lid',
+            fromMe: false
+          },
+          message: { conversation: '!ping' }
+        }
+      ]
+    });
+
+    await delay(50);
+    assert.equal(provider.sendCalls, 2);
+    assert.deepEqual(harness.sentMessages, [
+      { jid: 'khusus@g.us', payload: { text: 'Bot aktif.' } },
+      { jid: 'khusus@g.us', payload: { text: 'Bot aktif.' } }
+    ]);
+  } finally {
+    provider.stop();
+    db.close();
     await rm(folder, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
   }
 });

@@ -1,5 +1,40 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Perbaikan Resolusi Pengirim @lid / participantAlt & Upgrade Live (12 Desember 2026, 08.16 WIB)
+
+**A. Identitas proyek.** Charisna Smart Bot `1.0.0-rc.1`, `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `develop`. Baseline sebelum perbaikan `aefd1e90d64df8cf996976b581aebc95966fe460`.
+
+**B. Pekerjaan.** Mengidentifikasi akar masalah tidak terbalasnya `!ping` pada Baileys `7.1.1`: WhatsApp mengirim pengirim grup dalam format `@lid` pada `key.participant` dengan JID nomor pada `key.participantAlt` / `lidMapping` (atau terbungkus `ephemeralMessage`), sedangkan `homestay_members` menyimpan `@s.whatsapp.net`. Memperbarui `server/whatsapp.mjs` (`normalizeJid`, `resolveSenders` memakai `participant`, `participantAlt`, dan `signalRepository.lidMapping.getPNForLID`, serta unwrap `ephemeralMessage`), `server/homestay.mjs`, dan `server/whatsapp-photos.mjs` untuk mencocokkan daftar `senders` terhadap `homestay_members`, menambah 1 test unit + 1 test integrasi (`test/homestay.test.mjs`, `test/pairing-only.test.mjs`), mempaketkan `release/rc.1-lid-fix-candidate`, menguji upgrade/rollback NSIS, dan mengupgrade produksi secara aman.
+
+**C. Data, keamanan, dan backup.**
+- Backup SQLite pra-upgrade: `release/pre-upgrade-backup-local/charisna-pre-lid-fix-20261212-081443.sqlite` (SHA-256 `59b6ba08704bd6f171b0453a6b6a2b25f2bec282453464e634bacffc654ac6ec`), `schema=4`, `integrity=ok`, `fk=0`, `homestayGroups=1`, `homestayMembers=1`.
+- Guard `pairingOnly` dan `sendAllowed` dipertahankan utuh sebelum dan sesudah `await resolveSenders`.
+- `npm.cmd audit --omit=dev`: **0 vulnerabilities**.
+
+**D. Hasil uji.**
+- **QA penuh (`PASS`):** `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd build` (`189 ms`), dan `npm.cmd test` **`35/35 PASS, 0 FAIL, 0 SKIPPED`** (`14.280,63 ms`).
+- **Kandidat `release/rc.1-lid-fix-candidate` (`PASS`):**
+  - `Charisna-Smart-Bot-Setup.exe`: `bcf900fb0b97a381195a49bf57cd6e79f99999130c1ef371e8d50dc366690862`
+  - `Charisna-Smart-Bot-Portable.exe`: `7f88209f610f418c55634204a7bf8f83dc237b50a2f94aa3490d07cc37d529c3`
+  - `win-unpacked\Charisna Smart Bot.exe`: `d8fbcae33036c7ca2fe2ca3c4e29aba52c3656af1419e3b3804688f41089c225`
+  - `win-unpacked\resources\app.asar`: `a915b47902e1a7a8491ff3097f8519a72b6a0a99d14f582a7f3076fd6da52d86`
+  - `Verify-ReleaseAssets.ps1` `Verified: True`; `CHARISNA_PACKAGED` `test/http.test.mjs` **`1/1 PASS`** (`6.061,60 ms`); `scripts/verify-nsis-upgrade.mjs` **`PASS`** dua arah terhadap `rc.1-pairing-candidate`.
+- **Upgrade produksi & live mode (`PASS`):** Installer `/S` exit `0`, hash EXE (`d8fbcae3...`) & `app.asar` (`a915b479...`) terpasang cocok, Desktop `4936` → Watchdog `13700` → Worker `11016`, `/api/health` (`provider="whatsapp"`, `pairingOnly=false`, `sendAllowed=true`), HTTPS `200`, Hermes `302`, dan SQLite `schema=4`, `integrity=ok`, `fk=0`, `homestayGroups=1`, `homestayMembers=1`, `reminders=0`, `queue=0`, `homestayQueue=0`.
+
+**E. Deployment dan rilis.** Produksi menjalankan kandidat `rc.1-lid-fix-candidate`. Tag `v1.0.0-rc.1` dan `v1.0.0` menunggu validasi live WhatsApp grup `Khusus` dan reboot Phase 9B, serta soak final 24 jam sebelum Stable.
+
+**F. Status proyek.** **PASS** untuk perbaikan resolusi `@lid`/`participantAlt`, QA `35/35`, verifikasi NSIS dua arah, dan upgrade produksi live. **REQUIRES OWNER ACTION** untuk mengirim ulang `!ping` dan melanjutkan uji Phase 9A butir 6–9 di grup `Khusus`.
+
+**G. Anomali dan batas bukti.** Akar masalah berasal dari perilaku addressing `@lid` WhatsApp/Baileys `7.1.1`. Pengujian pesan nyata di grup `Khusus` siap dijalankan ulang sekarang.
+
+**H. Langkah berikutnya.** P0 Owner kirim `!ping` di grup `Khusus` dan verifikasi balasan `"Bot aktif."` lalu lanjutkan uji bertahap Phase 9A. P1 Phase 9B reboot Windows. P2 Phase 9C `v1.0.0-rc.1` & soak 24 jam Stable.
+
+**I. Fokus review PC.** Verifikasi perbaikan `resolveSenders` (`server/whatsapp.mjs`), pencocokan multi-JID (`server/homestay.mjs`, `server/whatsapp-photos.mjs`), tes `35/35 PASS`, SHA-256 kandidat `rc.1-lid-fix-candidate`, dan upgrade produksi PID `11016`.
+
+**J. Prompt untuk Shion/Codex PC.**
+
+> Review perbaikan addressing `@lid` / `participantAlt` Charisna Smart Bot di `D:\Charisna Smart Bot` (branch `develop`). Pastikan perubahan di `server/whatsapp.mjs`, `server/homestay.mjs`, `server/whatsapp-photos.mjs`, `test/homestay.test.mjs`, dan `test/pairing-only.test.mjs` tetap mempertahankan guard fail-closed `pairingOnly` dan `sendAllowed`, QA lulus 35/35 (`npm audit --omit=dev` 0 vuln), kandidat `rc.1-lid-fix-candidate` (Setup `bcf900fb...`, Portable `7f88209f...`, EXE `d8fbcae3...`, app.asar `a915b479...`) lulus `Verify-ReleaseAssets`, `CHARISNA_PACKAGED`, dan NSIS upgrade/rollback dua arah, backup `59b6ba08...` valid, dan produksi aktif pada worker PID `11016` (`provider="whatsapp"`, `sendAllowed=true`, HTTPS `200`, Hermes `302`, SQLite `ok / 0 FK`). Siap untuk verifikasi ulang `!ping` dan uji live Phase 9A bersama Owner.
+
 ## Pembaruan UI Peserta Homestay, Rebuild Kandidat & Upgrade Live (12 Desember 2026, 08.05 WIB)
 
 **A. Identitas proyek.** Charisna Smart Bot `1.0.0-rc.1`, `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `develop`. Baseline sebelum pembaruan `3735efd63d130bcfd9ceb5df4568b59595455866` (mengakhiri freeze aplikasi `3542159d` dengan perubahan UI/API daftar anggota Homestay pada `server/index.mjs`, `client/main.tsx`, `client/homestay.tsx`, serta regresi `test/http.test.mjs`).

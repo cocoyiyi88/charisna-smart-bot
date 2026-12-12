@@ -1,5 +1,29 @@
 import { photoLimit } from './whatsapp-photos.mjs';
 
+function normalizeJid(jid) {
+  if (typeof jid !== 'string' || !jid) return '';
+  return jid.replace(/:\d+(?=@)/, '');
+}
+
+async function resolveSenders(currentSocket, key) {
+  const list = [];
+  for (const candidate of [key?.participant, key?.participantAlt]) {
+    const normalized = normalizeJid(candidate);
+    if (normalized && !list.includes(normalized)) list.push(normalized);
+  }
+  const lid = list.find(id => id.endsWith('@lid'));
+  if (lid && !list.some(id => id.endsWith('@s.whatsapp.net'))) {
+    try {
+      const pn = await currentSocket?.signalRepository?.lidMapping?.getPNForLID?.(lid);
+      const normalized = normalizeJid(pn);
+      if (normalized && !list.includes(normalized)) list.push(normalized);
+    } catch {
+      // Ignore missing LID mapping.
+    }
+  }
+  return list;
+}
+
 export function createWhatsApp(directory, handleCommand, handlePhoto, options = {}) {
   const deliveryMode = options.deliveryMode ?? 'pairing';
   if (!['pairing', 'live'].includes(deliveryMode)) {
@@ -55,38 +79,45 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
         const current = socket;
         socket.ev.on('messages.upsert', ({type,messages}) => {
           if (type!=='notify' || socket!==current || pairingOnly || !canSend) return;
-          for (const message of messages) {
-            const key=message.key;
-            if (!key.remoteJid?.endsWith('@g.us') || !key.participant || key.fromMe) continue;
-            const image=message.message?.imageMessage;
-            if (image && handlePhoto) {
-              if (downloading>=2 || Number(image.fileLength || 0)>photoLimit) continue;
-              downloading++;
-              const event={id:key.id,group:key.remoteJid,sender:key.participant,caption:image.caption,mime:image.mimetype,
-                sentAt:Number(message.messageTimestamp)*1000};
-              void handlePhoto(event,async()=>{
-                if (current!==socket || pairingOnly || !canSend) return null;
-                const stream=await downloadContentFromMessage(image,'image',{options:{signal:AbortSignal.timeout(12000)}});
-                const chunks=[];
-                let bytes=0;
-                for await (const chunk of stream) {
-                  bytes+=chunk.length;
-                  if (bytes>photoLimit || current!==socket) return null;
-                  chunks.push(chunk);
-                }
-                return Buffer.concat(chunks,bytes);
-              }).catch(()=>{}).finally(()=>{downloading--;});
-              continue;
+          void (async()=>{
+            for (const message of messages) {
+              if (socket!==current || pairingOnly || !canSend) return;
+              const key=message.key;
+              if (!key.remoteJid?.endsWith('@g.us') || !key.participant || key.fromMe) continue;
+              const senders=await resolveSenders(current,key);
+              if (!senders.length || socket!==current || pairingOnly || !canSend) continue;
+              const sender=senders[0];
+              const content=message.message?.ephemeralMessage?.message || message.message;
+              const image=content?.imageMessage;
+              if (image && handlePhoto) {
+                if (downloading>=2 || Number(image.fileLength || 0)>photoLimit) continue;
+                downloading++;
+                const event={id:key.id,group:key.remoteJid,sender,senders,caption:image.caption,mime:image.mimetype,
+                  sentAt:Number(message.messageTimestamp)*1000};
+                void handlePhoto(event,async()=>{
+                  if (current!==socket || pairingOnly || !canSend) return null;
+                  const stream=await downloadContentFromMessage(image,'image',{options:{signal:AbortSignal.timeout(12000)}});
+                  const chunks=[];
+                  let bytes=0;
+                  for await (const chunk of stream) {
+                    bytes+=chunk.length;
+                    if (bytes>photoLimit || current!==socket) return null;
+                    chunks.push(chunk);
+                  }
+                  return Buffer.concat(chunks,bytes);
+                }).catch(()=>{}).finally(()=>{downloading--;});
+                continue;
+              }
+              if (!handleCommand) continue;
+              const text=content?.conversation || content?.extendedTextMessage?.text || '';
+              try {
+                const answer=handleCommand({id:key.id,group:key.remoteJid,sender,senders,text,fromMe:key.fromMe});
+                if (answer) void sendGuarded(current,key.remoteJid,{text:answer}).catch(()=>{});
+              } catch {
+                // Do not log group content or WhatsApp identifiers.
+              }
             }
-            if (!handleCommand) continue;
-            const text=message.message?.conversation || message.message?.extendedTextMessage?.text || '';
-            try {
-              const answer=handleCommand({id:key.id,group:key.remoteJid,sender:key.participant,text,fromMe:key.fromMe});
-              if (answer) void sendGuarded(current,key.remoteJid,{text:answer}).catch(()=>{});
-            } catch {
-              // Do not log group content or WhatsApp identifiers.
-            }
-          }
+          })();
         });
         socket.ev.on('creds.update', () => {
           if (socket === current && attempt === generation) saveCreds().catch(() => { this.status='error'; });

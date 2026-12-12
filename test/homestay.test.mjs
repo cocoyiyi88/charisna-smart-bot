@@ -16,5 +16,7 @@ test('Homestay command is scoped to an opted-in active group and a listed member
   assert.match(routeCommand(db,done,now),/selesai/i);
   assert.equal(routeCommand(db,done,now),null);
   assert.equal(homestayDue(db,now+4*3600000).length,0);
+  assert.equal(routeCommand(db,{id:'4',group:'a',sender:'111@lid',senders:['111@lid','owner@s.whatsapp.net'],text:'!ping'},now),'Bot aktif.');
+  assert.equal(routeCommand(db,{id:'5',group:'a',sender:'222@lid',senders:['222@lid','other@s.whatsapp.net'],text:'!ping'},now),null);
   db.close();
 });
