@@ -1,5 +1,35 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Phase 9A (Tahap 1–6) — Aktivasi Live Mode Terkendali (12 Desember 2026, 07.43 WIB)
+
+**A. Identitas proyek.** Charisna Smart Bot `1.0.0-rc.1`, `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `develop`. Baseline pra-sesi `1167de434921ba841dd0cb0d0767771fad416919` (Application commit beku tetap `3542159d5490e211837c7b4623b31e79b9ea134a`).
+
+**B. Pekerjaan.** Melaksanakan **Phase 9A butir 1–6**: (1) verifikasi ulang preflight & backup pra-live `charisna-pre-live-20261212-073433.sqlite` (`3fbfc555...`); (2) memastikan hanya grup `Khusus` yang aktif dengan 0 pengingat dan 0 antrean; (3) menghentikan worker `pairing` (`16240`) secara bersih lalu mengaktifkan `CHARISNA_REAL_WHATSAPP=1` pada scope `User`; dan (4) meluncurkan aplikasi `--startup-minimized` via sesi pengguna Windows (Scheduled Task peluncur sementara yang langsung dibersihkan) serta memverifikasi kesehatan worker, watchdog, HTTPS privat, Hermes, dan SQLite.
+
+**C. Data, keamanan, dan backup.**
+- Backup pra-live `release/pre-live-backup-local/charisna-pre-live-20261212-073433.sqlite` terverifikasi SHA-256 `3fbfc5550fa3ff2e69b4a1913a2de05d00f5ae0057b02566ece07ad6de217e0c`, `schema=4`, `integrity=ok`, `fk=0`.
+- `whatsapp\creds.json` tersedia; hanya 1 grup aktif (`Khusus`); `reminders=0`, `queue=0`, `homestay_queue=0`, `audit=29` (nol burst, nol pengiriman otomatis saat transisi).
+
+**D. Hasil uji.**
+- **Transisi Live Mode (`PASS`):** `User CHARISNA_REAL_WHATSAPP=1`. Pohon proses aktif: Desktop `5952` (`--startup-minimized`) → Watchdog `13656` → Worker `3676`.
+- **`http://127.0.0.1:4317/api/health` (`PASS`):** `pid=3676`, `ready=true`, `provider="whatsapp"`, `pairingOnly=false`, `sendAllowed=true`, `profile=8f33beaeac7599355d61480d08e976b41d62861dd179bb6b07ad9e997b57b73c`.
+- **HTTPS, Bridge & Hermes (`PASS`):** `http://127.0.0.1:4317/api/session` dan `https://csb-server.tail139a83.ts.net/api/session` mengembalikan HTTP 200 (`mode=production`, `setup=false`). Task `Charisna Smart Bot Tailscale Bridge` dan `Charisna Smart Bot Tailscale Host` tetap `Running`. Hermes `http://127.0.0.1:9119/` tetap HTTP 302 (`Location: /auth/login?provider=nous&next=%2F`).
+- **SQLite pasca-aktivasi (`PASS`):** `schema=4`, `integrity=ok`, `fk=0`, `groups=[Khusus:active]`, `reminders=0`, `queue=0`, `homestayQueue=0`.
+
+**E. Deployment dan rilis.** Kandidat `release/rc.1-pairing-candidate` dan paket terpasang `3542159d` tetap utuh. Tag `v1.0.0-rc.1` dan `v1.0.0` menunggu penyelesaian Phase 9A butir 7–10 (uji pesan nyata grup Khusus) dan Phase 9B (reboot Windows).
+
+**F. Status proyek.** **PASS** untuk Phase 9A butir 1–6 (live mode aktif, siap menerima aksi pengujian). **REQUIRES OWNER ACTION** untuk Phase 9A butir 7–10 (login dashboard Owner + pesan masuk bukan `fromMe` di grup `Khusus` serta konfirmasi penerima) dan koordinasi jendela logon Phase 9B.
+
+**G. Anomali dan batas bukti.** Pada uji awal peluncuran dari shell berbatas job-object, proses anak tertutup saat shell berakhir (tanpa crash di `worker.log` atau Event Log); peluncuran via sesi interaktif Windows mempertahankan proses desktop/watchdog/worker secara persisten. Pengujian pesan nyata dan status `whatsapp.connected` di dashboard menunggu login Owner (endpoint `/api/dashboard` membutuhkan sesi terautentikasi).
+
+**H. Langkah berikutnya.** P0 Owner masuk ke dashboard (`http://127.0.0.1:4317` atau `https://csb-server.tail139a83.ts.net`) dan melakukan/mendampingi uji bertahap Phase 9A butir 7–10 pada grup `Khusus`. P1 lanjut Phase 9B (backup terbaru → jeda jadwal → reboot Windows → logon Owner → verifikasi startup). P2 lanjut Phase 9C (rilis `v1.0.0-rc.1`) dan Phase 9D (soak final 24 jam → `v1.0.0`).
+
+**I. Fokus review PC.** Verifikasi transisi aman `pairing -> whatsapp` (`sendAllowed=true`, `pairingOnly=false`, `profile=8f33beae...`) dengan `0` burst (`reminders=0`, `queue=0`, `homestay_queue=0`) serta kesiapan uji bertahap grup `Khusus`.
+
+**J. Prompt untuk Shion/Codex PC.**
+
+> Review Phase 9A butir 1–6 Charisna Smart Bot di `D:\Charisna Smart Bot` (branch `develop`). Pastikan backup pra-live `charisna-pre-live-20261212-073433.sqlite` (`3fbfc555...`), grup aktif tunggal `Khusus`, aktivasi `CHARISNA_REAL_WHATSAPP=1` pada scope User, worker tunggal PID `3676` (watchdog `13656`, desktop `5952`), `/api/health` (`provider="whatsapp"`, `pairingOnly=false`, `sendAllowed=true`), HTTPS `200`, Hermes `302`, dan SQLite `schema=4`/`integrity=ok`/`fk=0` dengan 0 burst. Status menunggu login dashboard Owner dan pesan grup `Khusus` untuk Phase 9A butir 7–10 sebelum Phase 9B reboot dan Phase 9C rilis `v1.0.0-rc.1`.
+
 ## Verifikasi Mandiri Pra-Live, QA Penuh & Audit ZIP Phase 8 (12 Desember 2026, 07.35 WIB)
 
 **A. Identitas proyek.** Charisna Smart Bot `1.0.0-rc.1`, `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `develop`. Baseline commit `4822339d8a2fcab3798d40096a626ed6` (Application commit beku tetap `3542159d5490e211837c7b4623b31e79b9ea134a`, diverifikasi `git diff --exit-code 3542159..HEAD -- server/ desktop/ client/ package.json electron-builder.yml` exit `0`).

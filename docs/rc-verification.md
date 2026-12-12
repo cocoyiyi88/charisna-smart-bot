@@ -20,3 +20,9 @@ Gerbang ini berlaku sebelum tag RC. Gunakan installer kandidat yang checksum-nya
 Rollback: backup data schema 4 terbaru, hentikan worker, dan uji snapshot schema 3 sebelum upgrade di lokasi terisolasi. Beta.2 tidak membuka schema 4. Periksa pemulihan backup, login, dan antrean sebelum mengalihkan instalasi aktif. Sesi WhatsApp dan berkas lokal tetap pada profil produksi yang sama.
 
 Catatan preflight 9 Desember 2026. Snapshot produksi yang diverifikasi merupakan skema 0, sehingga untuk rollback gunakan snapshot skema aktual sebelum upgrade dan pasangan executable yang kompatibel. Kandidat telah membuka salinan snapshot sebagai production tanpa Setup Owner. Port 4317 masih ditempati worker lama yang meminta setup. Jangan membuat Owner baru di sana. Untuk sesi aktif, verifikasi kembali snapshot jika data berubah sejak pembuatannya dan hentikan worker lama hanya setelah Owner menyetujui jendela upgrade.
+
+## Aktivasi Phase 9A (12 Desember 2026)
+
+- Backup pra-live `release/pre-live-backup-local/charisna-pre-live-20261212-073433.sqlite` (SHA-256 `3fbfc5550fa3ff2e69b4a1913a2de05d00f5ae0057b02566ece07ad6de217e0c`) lulus `schema=4`, `integrity=ok`, `fk=0`, hanya grup `Khusus` aktif, 0 pengingat dan 0 antrean.
+- `CHARISNA_REAL_WHATSAPP=1` aktif pada scope `User`; worker tunggal PID `3676` (watchdog `13656`, desktop `5952`) melaporkan `provider="whatsapp"`, `pairingOnly=false`, `sendAllowed=true`, HTTPS `200`, Hermes `302`, dan 0 burst.
+- Uji pesan bertahap di grup `Khusus` (teks, pengingat, `!menu`/`!ping`, checklist Homestay, `!selesai`, foto tervalidasi, dokumen/lampiran, deduplikasi, reconnect/offline queue, uncertain delivery) siap dijalankan bersama Owner sebelum Phase 9B reboot dan Phase 9C rilis `v1.0.0-rc.1`.
