@@ -26,3 +26,11 @@ Catatan preflight 9 Desember 2026. Snapshot produksi yang diverifikasi merupakan
 - Backup pra-live `release/pre-live-backup-local/charisna-pre-live-20261212-073433.sqlite` (SHA-256 `3fbfc5550fa3ff2e69b4a1913a2de05d00f5ae0057b02566ece07ad6de217e0c`) lulus `schema=4`, `integrity=ok`, `fk=0`, hanya grup `Khusus` aktif, 0 pengingat dan 0 antrean.
 - `CHARISNA_REAL_WHATSAPP=1` aktif pada scope `User`; worker tunggal PID `3676` (watchdog `13656`, desktop `5952`) melaporkan `provider="whatsapp"`, `pairingOnly=false`, `sendAllowed=true`, HTTPS `200`, Hermes `302`, dan 0 burst.
 - Uji pesan bertahap di grup `Khusus` (teks, pengingat, `!menu`/`!ping`, checklist Homestay, `!selesai`, foto tervalidasi, dokumen/lampiran, deduplikasi, reconnect/offline queue, uncertain delivery) siap dijalankan bersama Owner sebelum Phase 9B reboot dan Phase 9C rilis `v1.0.0-rc.1`.
+
+## Verifikasi Paket Kandidat v1.1.0 Command Center (branch `feature/command-center-v1.1`)
+
+- Paket kandidat lokal berada di `release/v1.1.0-command-center` (status **unsigned**):
+  - `Charisna-Smart-Bot-Setup.exe`: `127.038.161` byte, SHA-256 `89f66fd62fd2101cf1cc05eb07594dddc079d10d79c674250ed6fd802ab8e75d`.
+  - `Charisna-Smart-Bot-Portable.exe`: `114.478.979` byte, SHA-256 `aa504db45563abc51a3ba238701c69e8846bbd3f96c9f7563d77ca5e9f25a0e7`.
+- `Verify-ReleaseAssets.ps1`, `CHARISNA_PACKAGED` (`test/http.test.mjs`), serta simulasi upgrade NSIS `rc.1-lid-fix-candidate` → `v1.1.0-command-center` (`schema=5`) semuanya lulus.
+- **Catatan kontinuitas produksi:** Instalasi produksi live v1.0 (`PID 11016`, `rc.1-lid-fix-candidate`) **belum** diupgrade ke v1.1.0; penerapan ke produksi menunggu selesainya gerbang v1.0, review independen Shion/Codex PC atas `feature/command-center-v1.1`, dan soak biner kandidat v1.1.0.

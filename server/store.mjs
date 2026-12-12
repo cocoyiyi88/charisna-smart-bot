@@ -1,5 +1,5 @@
 import { DatabaseSync } from 'node:sqlite';
-export const SCHEMA_VERSION=4;
+export const SCHEMA_VERSION=5;
 export function openStore(path) {
   const db = new DatabaseSync(path);
   try {
@@ -78,6 +78,79 @@ export function openStore(path) {
     CREATE TABLE IF NOT EXISTS reminder_attachments (
       reminder_id INTEGER PRIMARY KEY REFERENCES reminders(id) ON DELETE CASCADE,
       mime TEXT NOT NULL, name TEXT NOT NULL, content BLOB NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS trusted_sessions (
+      id TEXT PRIMARY KEY,
+      token_hash TEXT UNIQUE NOT NULL,
+      account TEXT NOT NULL,
+      device_label TEXT NOT NULL,
+      user_agent TEXT NOT NULL,
+      persistent INTEGER NOT NULL DEFAULT 1,
+      duration_days INTEGER NOT NULL DEFAULT 90,
+      created_at INTEGER NOT NULL,
+      last_seen INTEGER NOT NULL,
+      expires_at INTEGER NOT NULL,
+      revoked_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS trusted_sessions_account ON trusted_sessions(account, expires_at);
+    CREATE TABLE IF NOT EXISTS automations (
+      id INTEGER PRIMARY KEY,
+      name TEXT NOT NULL,
+      enabled INTEGER NOT NULL DEFAULT 0,
+      trigger_type TEXT NOT NULL,
+      trigger_config TEXT NOT NULL,
+      conditions TEXT NOT NULL,
+      action_type TEXT NOT NULL,
+      action_config TEXT NOT NULL,
+      cooldown_minutes INTEGER NOT NULL DEFAULT 15,
+      rate_limit_per_day INTEGER NOT NULL DEFAULT 20,
+      last_run_at INTEGER,
+      created_at INTEGER NOT NULL,
+      updated_at INTEGER NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS automation_runs (
+      id INTEGER PRIMARY KEY,
+      automation_id INTEGER NOT NULL REFERENCES automations(id) ON DELETE CASCADE,
+      ran_at INTEGER NOT NULL,
+      mode TEXT NOT NULL,
+      status TEXT NOT NULL,
+      detail TEXT NOT NULL,
+      idempotency_key TEXT,
+      UNIQUE(automation_id, idempotency_key)
+    );
+    CREATE INDEX IF NOT EXISTS automation_runs_auto ON automation_runs(automation_id, ran_at DESC);
+    CREATE TABLE IF NOT EXISTS notifications (
+      id INTEGER PRIMARY KEY,
+      created_at INTEGER NOT NULL,
+      category TEXT NOT NULL,
+      severity TEXT NOT NULL,
+      title TEXT NOT NULL,
+      body TEXT NOT NULL,
+      page TEXT NOT NULL,
+      read_at INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS notifications_created ON notifications(created_at DESC);
+    CREATE TABLE IF NOT EXISTS app_settings (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS metrics_history (
+      sampled_at INTEGER PRIMARY KEY,
+      cpu REAL,
+      worker_rss INTEGER,
+      ram_used INTEGER,
+      disk_free INTEGER,
+      whatsapp_status TEXT NOT NULL
+    );
+    CREATE TABLE IF NOT EXISTS template_meta (
+      template_id INTEGER PRIMARY KEY REFERENCES message_templates(id) ON DELETE CASCADE,
+      category TEXT NOT NULL DEFAULT 'Pengumuman',
+      favorite INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE TABLE IF NOT EXISTS reminder_meta (
+      reminder_id INTEGER PRIMARY KEY REFERENCES reminders(id) ON DELETE CASCADE,
+      skip_dates TEXT NOT NULL DEFAULT '[]',
+      module_tag TEXT NOT NULL DEFAULT 'umum'
     );
     PRAGMA user_version = ${SCHEMA_VERSION};
     COMMIT;

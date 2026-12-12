@@ -6,6 +6,7 @@ import {createServer} from 'node:net';
 import {tmpdir} from 'node:os';
 import {join,resolve} from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+import {SCHEMA_VERSION} from '../server/store.mjs';
 
 const [tool,previous,next]=process.argv.slice(2);
 if (!tool || !previous || !next) throw new Error('Use: node scripts/verify-nsis-upgrade.mjs 7za.exe old-setup.exe new-setup.exe');
@@ -65,10 +66,10 @@ try {
     assert.equal(result.reminders[0].next_at,nextSend);
     assert.equal(result.reminders[0].active,1);
     assert.equal(result.diagnostics.database,file);
-    assert.equal(result.diagnostics.schema,4);
+    assert.equal(result.diagnostics.schema,SCHEMA_VERSION);
     assert.equal(result.diagnostics.provider,'disabled');
     assert.equal((await fetch(origin)).status,200);
   });
   assert.equal(await readFile(fixtureSession,'utf8'),'{"fixture":"not-a-real-session"}');
-  console.log('NSIS payload upgrade passed: original login, group, reminder, fixture session, schema 4, provider paused.');
+  console.log('NSIS payload upgrade passed: original login, group, reminder, fixture session, schema '+SCHEMA_VERSION+', provider paused.');
 } finally {await rm(sandbox,{recursive:true,force:true,maxRetries:8,retryDelay:300});}

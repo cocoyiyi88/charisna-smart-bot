@@ -15,7 +15,11 @@ const operational={
   message_templates:'id,title,message',
   dynamic_reminders:'reminder_id',
   reminder_attachments:'reminder_id,mime,name,content',
-  homestay_photos:'id,group_id,day,mime,content,created'
+  homestay_photos:'id,group_id,day,mime,content,created',
+  template_meta:'template_id,category,favorite',
+  reminder_meta:'reminder_id,skip_dates,module_tag',
+  automations:'id,name,enabled,trigger_type,trigger_config,conditions,action_type,action_config,cooldown_minutes,rate_limit_per_day,last_run_at,created_at,updated_at',
+  automation_runs:'id,automation_id,ran_at,mode,status,detail,idempotency_key'
 };
 
 export async function restoreOperations(db,backups,id,now=Date.now()) {
@@ -33,12 +37,14 @@ export async function restoreOperations(db,backups,id,now=Date.now()) {
       for (const [table,columns] of Object.entries(operational)) {
         if (table==='homestay_photos' && snapshot.schema===2) continue;
         if (table==='reminder_attachments' && snapshot.schema<4) continue;
+        if (['template_meta','reminder_meta','automations','automation_runs'].includes(table) && snapshot.schema<5) continue;
         if (!available.has(table)) throw new Error('Backup tidak memiliki tabel yang dibutuhkan.');
         db.exec('INSERT INTO main.'+table+' ('+columns+') SELECT '+columns+' FROM recovery.'+table);
       }
       db.exec(`
         UPDATE reminders SET active=0;
         UPDATE homestay_groups SET paused=1;
+        UPDATE automations SET enabled=0;
         UPDATE queue SET status='uncertain' WHERE status IN ('waiting','sending');
         UPDATE homestay_queue SET status='uncertain' WHERE status IN ('waiting','sending');
       `);

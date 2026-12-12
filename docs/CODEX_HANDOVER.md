@@ -1,5 +1,43 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Charisna Smart Bot v1.1.0 — Command Center Edition (12 Desember 2026, 14.38 WIB)
+
+**A. Identitas proyek.** Charisna Smart Bot `1.1.0` (Command Center Edition), `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch terpisah `feature/command-center-v1.1` (dibuat dari `develop` `d9275470205046bedead32fdf26409fae71ea9e7`). Produksi v1.0 aktif tidak diubah atau ditimpa.
+
+**B. Pekerjaan.** Membangun modernisasi UI/UX Command Center (13 modul halaman dengan Vite *code splitting*, dark/light/system theme, sidebar collapsible, Global Search `Ctrl+K`, grafik SVG aktual, responsif `360px`–`1920px`), Passwordless Reopen (`server/auth.mjs` dengan hash `SHA-256` token sesi di SQLite `trusted_sessions`, durasi 30/90/365 hari, rotasi geser 24 jam, pencabutan sesi, cookie `HttpOnly; SameSite=Strict`), Automation Studio `WHEN -> IF -> THEN` (`server/automations.mjs`), Notification Center dengan *quiet hours* WIB (`server/notifications.mjs`), System Monitor & Global Search & diagnostik/log tersanitasi (`server/analytics.mjs`), migrasi SQLite aditif Skema 4 -> 5 (`server/store.mjs`, `server/restore.mjs`), allowlist `scripts/tailscale-bridge.mjs` yang tetap mengunci rute sensitif khusus loopback lokal, serta menambah `test/trusted-session.test.mjs`, `test/automations.test.mjs`, dan `test/notifications-and-monitor.test.mjs`.
+
+**C. Data, keamanan, dan backup.**
+- Produksi live v1.0 di `127.0.0.1:4317` diverifikasi tetap utuh tanpa gangguan (`PID 11016`, `provider="whatsapp"`, `pairingOnly=false`, `sendAllowed=true`). `%LOCALAPPDATA%\CharisnaSmartBot` tidak disentuh.
+- Hash token sesi disimpan sebagai `SHA-256` di SQLite, tidak ada password/token mentah di `localStorage`, kode sumber, atau log; ekspor log/diagnostik menyamarkan JID dan token; rute `/api/connect`, `/api/setup`, `/api/backup/restore`, `/api/system/maintenance`, `/api/health`, `/api/whatsapp/reconnect`, dan `/api/account/password` tetap dibatasi lokal.
+- `npm.cmd audit --omit=dev`: **0 vulnerabilities**.
+- Penandatanganan kode: paket Windows x64 bersifat **unsigned** (`signAndEditExecutable: false`), integritas diverifikasi melalui `SHA256SUMS.txt` dan `Verify-ReleaseAssets.ps1`.
+
+**D. Hasil uji.**
+- **QA & Build (`PASS` setelah edit terakhir):** `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` (`500 ms`), dan **`npm.cmd test` `39/39 PASS, 0 FAIL, 0 SKIPPED`** (`18.065,34 ms`).
+- **E2E Microsoft Edge Headless CDP (`PASS`):** Setup Owner -> login dengan `"Ingat perangkat ini"` (`rememberChecked: true`) -> tutup Edge bersih (`Browser.close`) -> buka ulang Edge -> langsung masuk **`Overview`** tanpa login ulang; Global Search & layout `360`, `390`, `768`, `1024`, `1440`, `1920` semuanya `noOverflow: true` dan `logoutFits: true` (`350 <= 360`, `380 <= 390`). Screenshot visual terbaru diinspeksi langsung.
+- **Artefak Rilis `release/v1.1.0-command-center` (`PASS`):**
+  - `Charisna-Smart-Bot-Setup.exe` (`127.038.161` B): `89f66fd62fd2101cf1cc05eb07594dddc079d10d79c674250ed6fd802ab8e75d`
+  - `Charisna-Smart-Bot-Portable.exe` (`114.478.979` B): `aa504db45563abc51a3ba238701c69e8846bbd3f96c9f7563d77ca5e9f25a0e7`
+  - `Verify-ReleaseAssets.ps1`: `PASS` (exit `0`).
+- **Packaged Smoke, Upgrade & Resource Benchmark (`PASS`):**
+  - `CHARISNA_PACKAGED` `node --test test/http.test.mjs`: **`1/1 PASS`** (`16.578,60 ms`).
+  - `scripts/verify-nsis-upgrade.mjs` (`rc.1-lid-fix-candidate` -> `v1.1.0-command-center`): **`PASS`** (`original login, group, reminder, fixture session, schema 5, provider paused`).
+  - Benchmark worker packaged terisolasi (mode `mock`, PID `16072`, Skema `5`): `workerRss: 67,49 MiB` (`70.766.592 B`), OS `WorkingSet64: 67,52 MiB`, `PrivateMemorySize64: 75,57 MiB`, snapshot CPU startup `13,20%` (`0,53s` pada 2,5 detik uptime), konsisten ringan terhadap baseline worker mock v1.0 (`~58–66 MiB`). Memori proses jendela GUI/renderer Electron tidak diukur terpisah pada benchmark headless ini.
+
+**E. Deployment dan rilis.** Artefak v1.1.0 tersedia secara lokal di `release/v1.1.0-command-center` (tidak diunggah ke GitHub / tidak menimpa produksi v1.0). Produksi tetap pada kandidat v1.0 `rc.1-lid-fix-candidate` sampai gerbang v1.0 dan soak final 24 jam v1.1.0 terpenuhi.
+
+**F. Status proyek.** **PASS** untuk pengembangan, QA, E2E browser, packaging Windows x64, verifikasi upgrade NSIS Skema 4→5, dan audit dependency produksi `feature/command-center-v1.1`. Menunggu review independen Shion/Codex PC dan jadwal soak/upgrade terkendali setelah gerbang v1.0 selesai.
+
+**G. Anomali dan batas bukti.** Paket rilis masih *unsigned*. Soak 24 jam khusus biner v1.1.0 dan uji GUI interaktif penuh di Electron renderer serta perangkat fisik Infinix setelah upgrade belum dijalankan pada fase branch fitur ini.
+
+**H. Langkah berikutnya.** P0 Shion/Codex PC melakukan audit independen terhadap branch `feature/command-center-v1.1`. P1 Selesaikan validasi live & reboot v1.0 di `develop` sesuai antrean Owner. P2 Setelah disetujui, jalankan soak terisolasi biner v1.1.0 sebelum upgrade produksi v1.0 → v1.1.0.
+
+**I. Fokus review PC.** Verifikasi SQLite Skema 5 (`server/store.mjs`), penyimpanan hash token + pembatasan rute lokal (`server/auth.mjs`, `server/index.mjs`, `scripts/tailscale-bridge.mjs`), engine Automation Studio (`server/automations.mjs`), cakupan `39/39` test, dan kesesuaian migrasi Skema 4→5.
+
+**J. Prompt untuk Shion/Codex PC.**
+
+> Review Charisna Smart Bot v1.1.0 — Command Center Edition pada branch `feature/command-center-v1.1`. Cocokkan kode dan dokumentasi terhadap commit terbaru di `feature/command-center-v1.1` tanpa mengubah produksi live v1.0 (`develop` `d927547`, Worker PID `11016`). Audit utama: (1) migrasi SQLite Skema 4→5 dan `server/restore.mjs`; (2) keamanan Passwordless Reopen / `trusted_sessions` pada `server/auth.mjs` (hanya hash SHA-256 tersimpan, rotasi geser, pencabutan, cookie `HttpOnly; SameSite=Strict`, serta pembatasan endpoint sensitif khusus loopback lokal termasuk di `scripts/tailscale-bridge.mjs`); (3) guard `server/automations.mjs` dan sanitasi `server/analytics.mjs`; serta (4) hasil QA (`lint`, `typecheck`, `build`, `npm test` `39/39`, `npm audit --omit=dev` 0 vulns, Edge CDP E2E passwordless reopen + `360–1920px`, `CHARISNA_PACKAGED`, NSIS upgrade Skema 4→5 `rc.1-lid-fix-candidate` → `v1.1.0-command-center`, dan checksum artefak unsigned). Laporkan temuan keamanan atau gap sebelum penjadwalan soak/upgrade v1.1.0.
+
 ## Perbaikan Resolusi Pengirim @lid / participantAlt & Upgrade Live (12 Desember 2026, 08.16 WIB)
 
 **A. Identitas proyek.** Charisna Smart Bot `1.0.0-rc.1`, `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `develop`. Baseline sebelum perbaikan `aefd1e90d64df8cf996976b581aebc95966fe460`.

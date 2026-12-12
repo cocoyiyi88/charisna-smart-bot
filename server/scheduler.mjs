@@ -1,13 +1,26 @@
 import { renderReminder } from './templates.mjs';
 const day = 86_400_000;
+const wibDay = epoch => new Date(epoch + 7 * 3600000).toISOString().slice(0, 10);
+function isSkippedDate(db, reminderId, epoch) {
+  const row = db.prepare('SELECT skip_dates FROM reminder_meta WHERE reminder_id=?').get(reminderId);
+  if (!row?.skip_dates) return false;
+  try {
+    const list = JSON.parse(row.skip_dates);
+    return Array.isArray(list) && list.includes(wibDay(epoch));
+  } catch {
+    return false;
+  }
+}
 export function fillQueue(db, now = Date.now(), options = {}) {
-  if (options?.pairingOnly || options?.sendAllowed === false) return;
+  if (options?.pairingOnly || options?.sendAllowed === false || options?.globalPause) return;
   const notBefore = Number.isFinite(options?.notBefore) ? options.notBefore : null;
   db.exec('BEGIN IMMEDIATE');
   try {
     const due = db.prepare('SELECT r.* FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.active=1 AND g.active=1 AND r.next_at<=?').all(now);
     for (const item of due) {
-      if (now - item.next_at < 60_000 && (notBefore === null || item.next_at >= notBefore)) {
+      if (isSkippedDate(db, item.id, item.next_at)) {
+        db.prepare("INSERT OR IGNORE INTO queue(reminder_id,due_at,status) VALUES (?,?,'cancelled')").run(item.id, item.next_at);
+      } else if (now - item.next_at < 60_000 && (notBefore === null || item.next_at >= notBefore)) {
         db.prepare('INSERT OR IGNORE INTO queue(reminder_id,due_at) VALUES (?,?)').run(item.id, item.next_at);
       } else {
         db.prepare("INSERT OR IGNORE INTO queue(reminder_id,due_at,status) VALUES (?,?,'missed')").run(item.id, item.next_at);
@@ -26,8 +39,8 @@ export function fillQueue(db, now = Date.now(), options = {}) {
     throw error;
   }
 }
-export async function deliver(db, provider) {
-  if (!provider?.connected || provider.pairingOnly || provider.canSend === false) return;
+export async function deliver(db, provider, options = {}) {
+  if (!provider?.connected || provider.pairingOnly || provider.canSend === false || options?.globalPause) return;
   const item = db.prepare(`
     SELECT q.id, q.due_at, r.group_id, r.message, EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM queue q JOIN reminders r ON r.id=q.reminder_id
     WHERE q.status='waiting' ORDER BY q.due_at LIMIT 1

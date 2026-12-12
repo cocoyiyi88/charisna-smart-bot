@@ -5,6 +5,7 @@ import { mkdtemp, rm, readdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { prepareDatabase } from '../server/data-recovery.mjs';
+import { SCHEMA_VERSION } from '../server/store.mjs';
 import { hashPassword, verifyPassword } from '../server/auth.mjs';
 import settings from '../server/runtime.cjs';
 
@@ -35,7 +36,7 @@ test('upgrade preserves owner and original hash, creates one recoverable snapsho
         const owner=db.prepare('SELECT * FROM users WHERE id=1').get();
         assert.equal(owner.password,hash);
         assert.ok(verifyPassword('owner-fixture-password',owner.password));
-        assert.equal(db.prepare('PRAGMA user_version').get().user_version,4);
+        assert.equal(db.prepare('PRAGMA user_version').get().user_version,SCHEMA_VERSION);
       } finally {db.close();}
     }
     const snapshots=await readdir(join(folder,'recovery'));

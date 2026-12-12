@@ -2,7 +2,7 @@ import { createServer } from 'node:http';
 import { setImmediate } from 'node:timers';
 import { networkDashboard } from './network.mjs';
 import { exportTasks } from './exports.mjs';
-import { mkdirSync, existsSync, createReadStream, statfsSync } from 'node:fs';
+import { mkdirSync, existsSync, createReadStream, statfsSync, readFileSync } from 'node:fs';
 import { invalidTokens } from './templates.mjs';
 import { saveAttachment } from './attachments.mjs';
 import { backupManager } from './operations.mjs';
@@ -21,12 +21,21 @@ import { createWhatsApp } from './whatsapp.mjs';
 import { acceptWhatsAppPhoto } from './whatsapp-photos.mjs';
 import { groupsFor, permits, saveAdminGrants, staffAccess } from './permissions.mjs';
 import { hashPassword, verifyPassword, sessionManager } from './auth.mjs';
+import { saveAutomation, duplicateAutomation, dryRunAutomation, evaluateAutomations } from './automations.mjs';
+import { addNotification, listNotifications, markNotificationsRead, getQuietHours, setQuietHours } from './notifications.mjs';
+import { computeAnalytics, readSanitizedLogs, readFileSizes, buildSanitizedDiagnostics, runGlobalSearch } from './analytics.mjs';
 
+const pkgVersion = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version;
 const {mode,data,port,profile,provider:providerKind,pairingOnly,sendAllowed}=settings.runtime();
 mkdirSync(data,{recursive:true});
 const root = resolve(process.env.CHARISNA_WEB || 'dist');
 const media = { '.html':'text/html; charset=utf-8', '.js':'text/javascript', '.css':'text/css', '.svg':'image/svg+xml' };
-const sessions = sessionManager();
+let db, interval, backups, heartbeat=Date.now(), failures=0, retryAt=0, running, lastMetricAt=0;
+const sessions = sessionManager(()=>db);
+const activeAutomationRuns = new Set();
+const isGlobalPause = () => Boolean(db?.prepare("SELECT value FROM app_settings WHERE key='global_pause'").get()?.value === '1');
+const isSecureRequest = req => Boolean(req.socket.encrypted || req.headers['x-forwarded-proto'] === 'https');
+const notifySafe = entry => { try { if (db) addNotification(db, entry); } catch {} };
 let network, networkError;
 try {network=networkDashboard();}
 catch {
@@ -34,15 +43,23 @@ catch {
   console.error(networkError);
 }
 let networkServer;
+const onWaStatus = (nextStatus, prevStatus, detail) => {
+  if (!db || nextStatus === prevStatus) return;
+  if (nextStatus === 'connected') {
+    notifySafe({ category: 'whatsapp_reconnected', severity: 'info', title: 'WhatsApp terhubung', body: detail || 'Sesi WhatsApp aktif.', page: 'WhatsApp' });
+  } else if (['reconnecting', 'disconnected', 'authentication', 'error'].includes(nextStatus) && prevStatus === 'connected') {
+    notifySafe({ category: 'whatsapp_disconnected', severity: nextStatus === 'authentication' ? 'critical' : 'warning', title: 'Koneksi WhatsApp berubah', body: `${prevStatus} → ${nextStatus}. ${detail}`, page: 'WhatsApp' });
+  }
+};
 const provider = providerKind==='whatsapp'
   ? createWhatsApp(
       join(data,'whatsapp'),
-      event=>(restoring || pairingOnly || !sendAllowed)?null:routeCommand(db,event,Date.now(),{pairingOnly,sendAllowed}),
-      (event,download)=>(restoring || stopping || pairingOnly || !sendAllowed)?Promise.resolve(false):acceptWhatsAppPhoto(db,event,download,()=>!restoring && !stopping && !pairingOnly && sendAllowed),
-      {deliveryMode:'live'}
+      event=>(restoring || pairingOnly || !sendAllowed || isGlobalPause())?null:routeCommand(db,event,Date.now(),{pairingOnly,sendAllowed}),
+      (event,download)=>(restoring || stopping || pairingOnly || !sendAllowed || isGlobalPause())?Promise.resolve(false):acceptWhatsAppPhoto(db,event,download,()=>!restoring && !stopping && !pairingOnly && sendAllowed && !isGlobalPause()),
+      {deliveryMode:'live', onStatus:onWaStatus}
     )
   : providerKind==='pairing'
-    ? createWhatsApp(join(data,'whatsapp'),null,null,{deliveryMode:'pairing'})
+    ? createWhatsApp(join(data,'whatsapp'),null,null,{deliveryMode:'pairing', onStatus:onWaStatus})
     : providerKind==='mock' || providerKind==='mock-pairing'
       ? createMockWhatsApp({pairingOnly})
       : {
@@ -58,7 +75,6 @@ let restoring=false;
 let stopping=false;
 let storage=null;
 let cpu=null, cpuUsage=process.cpuUsage(), cpuTime=process.hrtime.bigint();
-let db, interval, backups, heartbeat=Date.now(), failures=0, retryAt=0, running;
 
 function audit(action,target='') {
   db.prepare('INSERT INTO audit(time,action,target) VALUES (?,?,?)').run(Date.now(),action,target);
@@ -105,7 +121,7 @@ function changeReminderStatus(body,actor) {
   if (!body.active) db.prepare("UPDATE queue SET status='cancelled' WHERE reminder_id=? AND status='waiting'").run(item.id);
   audit(body.active?'Pengingat diaktifkan':'Pengingat dinonaktifkan',item.title);
 }
-async function api(req,res,path,local) {
+async function api(req,res,path,local,url) {
   const method = req.method;
   if (method==='GET' && path==='/api/health') {
     if (!local) fail(403,'Pemeriksaan health hanya tersedia dari laptop server.');
@@ -113,8 +129,21 @@ async function api(req,res,path,local) {
   }
   if (!db) fail(503,'Database tidak tersedia. Periksa log worker dan backup sebelum pemulihan.');
   const owner = db.prepare('SELECT * FROM users WHERE id=1').get();
+  const sessionInfo = sessions.touchAndMaybeRenew(req, res, isSecureRequest(req));
   const actor=access(req);
-  if (method==='GET' && path==='/api/session') return {mode,setup:!owner,signedIn:!!actor,role:actor?.role,name:actor?.username ?? (actor?owner?.name:null)};
+  if (method==='GET' && path==='/api/session') {
+    return {
+      mode,
+      setup:!owner,
+      signedIn:!!actor,
+      role:actor?.role,
+      name:actor?.username ?? (actor?owner?.name:null),
+      sessionId:sessionInfo?.id ?? null,
+      persistent:sessionInfo?.persistent ?? false,
+      durationDays:sessionInfo?.durationDays ?? null,
+      expiresAt:sessionInfo?.expiresAt ?? null
+    };
+  }
   if (method==='POST' && ['/api/setup','/api/login'].includes(path)) {
     if (!local && path==='/api/setup') fail(403,'Penyiapan owner hanya dapat dilakukan di laptop server.');
     if (Date.now()<retryAt) fail(429,'Tunggu satu menit sebelum mencoba lagi.');
@@ -128,19 +157,54 @@ async function api(req,res,path,local) {
       if (!db.prepare('INSERT OR IGNORE INTO users VALUES (1,?,?)').run(name,hashPassword(password)).changes) fail(409,'Akun sudah dibuat.');
       audit('Akun owner dibuat');
     } else if (!candidate || !verifyPassword(password,candidate.password)) {
-      if (++failures>=5) { failures=0; retryAt=Date.now()+60_000; }
+      if (++failures>=5) {
+        failures=0; retryAt=Date.now()+60_000;
+        notifySafe({ category: 'security_event', severity: 'warning', title: 'Percobaan login gagal berulang', body: `Batas percobaan login tercapai untuk akun ${login}.`, page: 'Keamanan' });
+      }
       fail(401,'Kata sandi tidak sesuai.');
     }
     failures=0;
-    sessions.create(res,req.socket.encrypted,login);
+    const created=sessions.create(res,isSecureRequest(req),login,{
+      remember:body.remember===true,
+      durationDays:body.durationDays,
+      deviceLabel:body.deviceLabel,
+      userAgent:req.headers['user-agent']
+    });
     audit('Masuk',login);
-    return { ok:true };
+    return { ok:true, sessionId:created.id, persistent:created.persistent, expiresAt:created.expiresAt };
   }
   if (!actor) fail(401,'Masuk terlebih dahulu.');
   if (method==='POST' && path==='/api/logout') {
     sessions.clear(res,req);
     audit('Keluar',actor.username || 'owner');
     return {ok:true};
+  }
+  if (method==='GET' && path==='/api/search') {
+    return { results: runGlobalSearch(db, actor, url.searchParams.get('q') || '') };
+  }
+  if (method==='GET' && path==='/api/sessions') {
+    const accountKey = actor.role==='owner' ? null : actor.username;
+    return {
+      currentId: sessionInfo?.id ?? null,
+      sessions: sessions.list(accountKey).map(item => ({ ...item, current: item.id === sessionInfo?.id }))
+    };
+  }
+  if (method==='POST' && path==='/api/sessions/revoke') {
+    const body = await input(req);
+    if (body.all === true) {
+      const keepId = body.keepCurrent ? sessionInfo?.id : null;
+      const count = (actor.role==='owner' && body.scope==='all_users')
+        ? sessions.revokeAll(keepId)
+        : sessions.revoke(actor.username || 'owner', keepId);
+      audit('Sesi perangkat dicabut', String(count));
+      return { ok: true, revoked: count };
+    }
+    const id = clean(body.id, 64);
+    const accountScope = actor.role==='owner' ? null : actor.username;
+    const count = sessions.revokeById(id, accountScope);
+    if (!count) fail(404, 'Sesi perangkat tidak ditemukan.');
+    audit('Sesi perangkat dicabut', id);
+    return { ok: true, revoked: count };
   }
   if (method==='GET' && path==='/api/workspace' && actor.role!=='owner') {
     const groups=groupsFor(actor,'homestay.read');
@@ -169,23 +233,39 @@ async function api(req,res,path,local) {
     return {id};
   }
   if (actor.role!=='owner') fail(403,'Fitur khusus Owner.');
+  if (method==='GET' && path==='/api/system/logs') {
+    return { lines: readSanitizedLogs(data, 150) };
+  }
   if (method==='GET' && path==='/api/dashboard') {
+    const notifications = listNotifications(db, 120);
     return {
       diagnostics:{mode,provider:providerKind,data,database:join(data,'charisna.sqlite'),schema:SCHEMA_VERSION,pairingOnly,sendAllowed,providerSendCalls:provider.sendCalls ?? 0}, network:network ? await network.details() : null, networkError, mock:!!provider.mock, whatsapp:provider.status, lastConnected:provider.lastConnected,
+      whatsappMeta:{ maskedNumber:provider.maskedNumber ?? null, reconnectCount:provider.reconnectCount ?? 0, connectionEvents:provider.connectionEvents ?? [] },
+      globalPause:isGlobalPause(),
+      quietHours:getQuietHours(db),
       qr:provider.qr ? await QRCode.toDataURL(provider.qr) : null,
       groups:db.prepare('SELECT * FROM groups ORDER BY name').all(),
       backupCatalog:backups.list(),
       accounts:db.prepare('SELECT username,role,group_id,enabled FROM staff_accounts ORDER BY username').all()
         .map(account=>({...account,grants:db.prepare('SELECT group_id,permission FROM administrator_grants WHERE username=? ORDER BY group_id,permission').all(account.username)})),
       photos:taskPhotos(),
-      templates:db.prepare('SELECT * FROM message_templates ORDER BY title').all(),
-      reminders:db.prepare('SELECT r.*,g.name AS group_name,a.name AS attachmentName,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM reminders r JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_attachments a ON a.reminder_id=r.id ORDER BY r.next_at').all(),
-      queue:db.prepare('SELECT q.*,r.title,g.name AS group_name FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id ORDER BY q.due_at DESC LIMIT 100').all(),
+      templates:db.prepare('SELECT t.*, coalesce(m.category,\'Pengumuman\') AS category, coalesce(m.favorite,0) AS favorite FROM message_templates t LEFT JOIN template_meta m ON m.template_id=t.id ORDER BY favorite DESC, t.title').all(),
+      reminders:db.prepare('SELECT r.*,g.name AS group_name,a.name AS attachmentName,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic,coalesce(m.skip_dates,\'[]\') AS skipDates,coalesce(m.module_tag,\'umum\') AS moduleTag FROM reminders r JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_attachments a ON a.reminder_id=r.id LEFT JOIN reminder_meta m ON m.reminder_id=r.id ORDER BY r.next_at').all(),
+      queue:db.prepare('SELECT q.*,r.title,r.message,g.id AS group_id,g.name AS group_name FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id ORDER BY q.due_at DESC LIMIT 200').all(),
+      homestayQueue:db.prepare('SELECT q.*,g.name AS group_name FROM homestay_queue q JOIN groups g ON g.id=q.group_id ORDER BY q.id DESC LIMIT 100').all(),
       homestay:db.prepare('SELECT h.*,g.name FROM homestay_groups h JOIN groups g ON g.id=h.group_id ORDER BY g.name').all()
         .map(module=>({...module,members:db.prepare('SELECT sender,owner FROM homestay_members WHERE group_id=? ORDER BY owner DESC,sender').all(module.group_id)})),
       tasks:db.prepare('SELECT t.*,g.name FROM homestay_tasks t JOIN groups g ON g.id=t.group_id ORDER BY day DESC,group_id LIMIT 100').all(),
       holidays:db.prepare('SELECT * FROM homestay_holidays ORDER BY day').all(),
-      audit:db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 50').all(),
+      automations:db.prepare('SELECT * FROM automations ORDER BY id DESC').all(),
+      automationRuns:db.prepare('SELECT r.*,a.name AS automation_name FROM automation_runs r JOIN automations a ON a.id=r.automation_id ORDER BY r.id DESC LIMIT 100').all(),
+      notifications,
+      unreadNotifications:notifications.filter(n=>!n.read_at).length,
+      sessions:sessions.list().map(item=>({...item,current:item.id===sessionInfo?.id})),
+      metricsHistory:db.prepare('SELECT * FROM metrics_history ORDER BY sampled_at ASC LIMIT 240').all(),
+      analytics:computeAnalytics(db),
+      dbSizes:readFileSizes(data),
+      audit:db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 100').all(),
       stats:{ uptime:process.uptime(), hostUptime:uptime(), ram:totalmem()-freemem(), totalRam:totalmem(), cores:availableParallelism(), cpu, storage, workerRss:process.memoryUsage.rss(), heartbeat, lastBackup:backups.latest() }
     };
   }
@@ -251,8 +331,13 @@ async function api(req,res,path,local) {
       const title=clean(body.title,120);
       const message=clean(body.message,4000);
       if (invalidTokens(message).length) fail(400,'Template memuat variabel yang tidak didukung.');
-      if (body.id==null) db.prepare('INSERT INTO message_templates(title,message) VALUES (?,?)').run(title,message);
-      else if (!db.prepare('UPDATE message_templates SET title=?,message=? WHERE id=?').run(title,message,Number(body.id)).changes) fail(404,'Template tidak ditemukan.');
+      let templateId = body.id == null ? null : Number(body.id);
+      if (templateId == null) templateId = Number(db.prepare('INSERT INTO message_templates(title,message) VALUES (?,?)').run(title,message).lastInsertRowid);
+      else if (!db.prepare('UPDATE message_templates SET title=?,message=? WHERE id=?').run(title,message,templateId).changes) fail(404,'Template tidak ditemukan.');
+      const category = typeof body.category === 'string' && body.category.trim() ? body.category.trim().slice(0, 60) : 'Pengumuman';
+      const favorite = Number(Boolean(body.favorite));
+      db.prepare('INSERT INTO template_meta(template_id,category,favorite) VALUES (?,?,?) ON CONFLICT(template_id) DO UPDATE SET category=excluded.category, favorite=excluded.favorite')
+        .run(templateId, category, favorite);
       audit('Template disimpan');
       break;
     }
@@ -267,7 +352,7 @@ async function api(req,res,path,local) {
       if (!db.prepare('SELECT active FROM groups WHERE id=?').get(group)?.active) fail(400,'Pilih grup aktif.');
       const next=Number(body.next);
       const days=Number(body.days);
-      if (!Number.isSafeInteger(next) || next<=Date.now() || ![0,1,7].includes(days)) fail(400,'Pilih waktu mendatang dan pengulangan yang tersedia.');
+      if (!Number.isSafeInteger(next) || next<=Date.now() || ![0,1,7,30].includes(days)) fail(400,'Pilih waktu mendatang dan pengulangan yang tersedia.');
       if (body.dynamic===true && invalidTokens(message).length) fail(400,'Pesan memuat variabel yang tidak didukung.');
       let reminderId=Number(body.id);
       db.exec('BEGIN IMMEDIATE');
@@ -280,6 +365,10 @@ async function api(req,res,path,local) {
       }
       if (body.dynamic===true) db.prepare('INSERT OR IGNORE INTO dynamic_reminders VALUES (?)').run(reminderId);
       else db.prepare('DELETE FROM dynamic_reminders WHERE reminder_id=?').run(reminderId);
+      const skipList = Array.isArray(body.skipDates) ? body.skipDates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d))).slice(0, 60) : [];
+      const moduleTag = typeof body.moduleTag === 'string' && body.moduleTag.trim() ? body.moduleTag.trim().slice(0, 40) : 'umum';
+      db.prepare('INSERT INTO reminder_meta(reminder_id,skip_dates,module_tag) VALUES (?,?,?) ON CONFLICT(reminder_id) DO UPDATE SET skip_dates=excluded.skip_dates, module_tag=excluded.module_tag')
+        .run(reminderId, JSON.stringify(skipList), moduleTag);
       if (body.attachment && typeof body.attachment==='object') saveAttachment(db,reminderId,body.attachment);
       else if (body.removeAttachment===true) db.prepare('DELETE FROM reminder_attachments WHERE reminder_id=?').run(reminderId);
       audit('Pengingat disimpan nonaktif', title);
@@ -287,9 +376,112 @@ async function api(req,res,path,local) {
       } catch (error) {db.exec('ROLLBACK');throw error;}
       break;
     }
+    case '/api/reminder/duplicate': {
+      const source=db.prepare('SELECT * FROM reminders WHERE id=?').get(Number(body.id));
+      if (!source) fail(404,'Pengingat tidak ditemukan.');
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        const nextAt=Math.max(source.next_at, Date.now()+3600000);
+        const copyTitle=(source.title+' (Salinan)').slice(0,120);
+        const newId=Number(db.prepare('INSERT INTO reminders(title,group_id,message,next_at,repeat_days,active) VALUES (?,?,?,?,?,0)')
+          .run(copyTitle,source.group_id,source.message,nextAt,source.repeat_days).lastInsertRowid);
+        if (db.prepare('SELECT 1 FROM dynamic_reminders WHERE reminder_id=?').get(source.id)) {
+          db.prepare('INSERT OR IGNORE INTO dynamic_reminders VALUES (?)').run(newId);
+        }
+        const meta=db.prepare('SELECT skip_dates,module_tag FROM reminder_meta WHERE reminder_id=?').get(source.id);
+        if (meta) db.prepare('INSERT OR IGNORE INTO reminder_meta VALUES (?,?,?)').run(newId,meta.skip_dates,meta.module_tag);
+        const att=db.prepare('SELECT mime,name,content FROM reminder_attachments WHERE reminder_id=?').get(source.id);
+        if (att) db.prepare('INSERT INTO reminder_attachments VALUES (?,?,?,?)').run(newId,att.mime,att.name,att.content);
+        audit('Pengingat diduplikasi',copyTitle);
+        db.exec('COMMIT');
+        return {ok:true, id:newId};
+      } catch (error) {db.exec('ROLLBACK'); throw error;}
+    }
     case '/api/reminder/status': {
       changeReminderStatus(body,actor);
       break;
+    }
+    case '/api/queue/retry': {
+      if (isGlobalPause()) fail(409,'Jeda global pengiriman sedang aktif.');
+      const q=db.prepare('SELECT q.*,r.group_id,g.active AS group_active FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id WHERE q.id=?').get(Number(body.id));
+      if (!q) fail(404,'Item antrean tidak ditemukan.');
+      if (!q.group_active) fail(400,'Aktifkan grup tujuan sebelum mengirim ulang.');
+      if (q.status==='sent' || q.status==='waiting' || q.status==='sending') fail(409,'Status pesan ini tidak dapat dikirim ulang.');
+      if (q.status==='uncertain' && body.confirmUncertain!==true) {
+        fail(409,'Pesan berstatus ragu-ragu memerlukan konfirmasi manual untuk mencegah pengiriman ganda.');
+      }
+      db.prepare("UPDATE queue SET status='waiting' WHERE id=? AND status=?").run(q.id, q.status);
+      audit('Antrean dikirim ulang manual', String(q.id));
+      break;
+    }
+    case '/api/global-pause': {
+      if (typeof body.paused!=='boolean') fail(400,'Status jeda global tidak valid.');
+      db.prepare("INSERT INTO app_settings(key,value) VALUES ('global_pause',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value")
+        .run(body.paused?'1':'0');
+      audit(body.paused?'Jeda global diaktifkan':'Jeda global dinonaktifkan');
+      notifySafe({ category:'security_event', severity:'warning', title:body.paused?'Jeda global pengiriman aktif':'Jeda global pengiriman dimatikan', body:'Perubahan status jeda darurat oleh Owner.', page:'WhatsApp' });
+      break;
+    }
+    case '/api/whatsapp/reconnect': {
+      if (!local) fail(403,'Sambung ulang WhatsApp hanya tersedia dari laptop server.');
+      if (providerKind==='disabled') fail(409,'Provider WhatsApp belum diaktifkan.');
+      if (typeof provider.reconnect!=='function') fail(409,'Provider tidak mendukung sambung ulang manual.');
+      await provider.reconnect();
+      audit('Sambung ulang WhatsApp diminta');
+      break;
+    }
+    case '/api/automation': {
+      const id = saveAutomation(db, body);
+      audit('Automation disimpan', String(id));
+      return { ok: true, id };
+    }
+    case '/api/automation/status': {
+      if (typeof body.enabled!=='boolean') fail(400,'Status automation tidak valid.');
+      if (!db.prepare('UPDATE automations SET enabled=?, updated_at=? WHERE id=?').run(Number(body.enabled), Date.now(), Number(body.id)).changes) {
+        fail(404, 'Automation tidak ditemukan.');
+      }
+      audit(body.enabled?'Automation diaktifkan':'Automation dinonaktifkan', String(body.id));
+      break;
+    }
+    case '/api/automation/duplicate': {
+      const newId = duplicateAutomation(db, body.id);
+      audit('Automation diduplikasi', String(newId));
+      return { ok: true, id: newId };
+    }
+    case '/api/automation/delete': {
+      db.prepare('DELETE FROM automations WHERE id=?').run(Number(body.id));
+      audit('Automation dihapus', String(body.id));
+      break;
+    }
+    case '/api/automation/dry-run': {
+      const result = dryRunAutomation(db, body.id != null ? Number(body.id) : body);
+      return result;
+    }
+    case '/api/notifications/read': {
+      const updated = markNotificationsRead(db, body.all === true ? 'all' : body.id);
+      return { ok: true, updated };
+    }
+    case '/api/settings/quiet-hours': {
+      const quietHours = setQuietHours(db, body);
+      audit('Jam hening notifikasi diperbarui');
+      return { ok: true, quietHours };
+    }
+    case '/api/account/password': {
+      if (!local) fail(403,'Perubahan kata sandi Owner hanya tersedia dari laptop server.');
+      const currentPassword = clean(body.currentPassword, 128);
+      const newPassword = clean(body.newPassword, 128);
+      if (newPassword.length < 12) fail(400,'Gunakan minimal 12 karakter.');
+      if (Date.now()<retryAt) fail(429,'Tunggu satu menit sebelum mencoba lagi.');
+      if (!verifyPassword(currentPassword, owner.password)) {
+        if (++failures>=5) {failures=0;retryAt=Date.now()+60_000;}
+        fail(401,'Kata sandi saat ini tidak sesuai.');
+      }
+      failures = 0;
+      db.prepare('UPDATE users SET password=? WHERE id=1').run(hashPassword(newPassword));
+      const revoked = body.revokeOthers !== false ? sessions.revoke('owner', sessionInfo?.id) : 0;
+      audit('Kata sandi Owner diubah', String(revoked));
+      notifySafe({ category:'security_event', severity:'warning', title:'Kata sandi Owner diperbarui', body:`${revoked} sesi perangkat lain dicabut.`, page:'Keamanan' });
+      return { ok: true, revoked };
     }
     case '/api/homestay': {
       const group=clean(body.group,128);
@@ -372,7 +564,7 @@ async function api(req,res,path,local) {
 const localUrl='http://127.0.0.1:'+port;
 async function handle(req,res,origin=localUrl,local=true) {
   res.setHeader('X-Content-Type-Options','nosniff');
-  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+  res.setHeader('Content-Security-Policy',"default-src 'self'; img-src 'self' data:; style-src 'self'; font-src 'self'; frame-ancestors 'none'; base-uri 'none'");
   res.setHeader('Cache-Control','no-store');
   try {
     const expected=new URL(origin).host;
@@ -399,6 +591,19 @@ async function handle(req,res,origin=localUrl,local=true) {
       res.end(exportTasks(db,format));
       return;
     }
+    if (req.method==='GET' && path==='/api/diagnostics/export') {
+      const actor=access(req);
+      if (!actor) fail(401,'Masuk terlebih dahulu.');
+      if (actor.role!=='owner') fail(403,'Fitur khusus Owner.');
+      res.setHeader('Content-Type','application/json; charset=utf-8');
+      res.setHeader('Content-Disposition','attachment; filename="charisna-diagnostics.json"');
+      res.end(JSON.stringify(buildSanitizedDiagnostics(db,{
+        version:pkgVersion, mode, provider:providerKind, pairingOnly, sendAllowed,
+        globalPause:isGlobalPause(), schema:SCHEMA_VERSION, whatsappStatus:provider.status,
+        reconnectCount:provider.reconnectCount ?? 0, dataDir:data
+      }),null,2));
+      return;
+    }
     if (path==='/favicon.ico') {res.statusCode=204;res.end();return;}
     if (path.startsWith('/api/')) {
       const hasProxyHeaders=Boolean(
@@ -411,7 +616,7 @@ async function handle(req,res,origin=localUrl,local=true) {
       );
       const effectiveLocal=local && !hasProxyHeaders;
       res.setHeader('Content-Type','application/json; charset=utf-8');
-      res.end(JSON.stringify(await api(req,res,path,effectiveLocal)));
+      res.end(JSON.stringify(await api(req,res,path,effectiveLocal,url)));
       return;
     }
     const name = path==='/' ? 'index.html' : path.slice(1);
@@ -455,23 +660,37 @@ server.listen(port,'127.0.0.1',async () => {
     try {const disk=statfsSync(data);storage={free:disk.bavail*disk.bsize,total:disk.blocks*disk.bsize};}
     catch {storage=null;}
     running=(async()=>{
-      if (providerKind!=='disabled' && !pairingOnly && sendAllowed) {
-        fillQueue(db,Date.now(),{
+      const globalPause=isGlobalPause();
+      const now=Date.now();
+      if (providerKind!=='disabled' && !pairingOnly && sendAllowed && !globalPause) {
+        fillQueue(db,now,{
           pairingOnly,
           sendAllowed,
+          globalPause,
           notBefore:providerKind==='whatsapp'?workerStartedAt:undefined
         });
-        homestayDue(db,Date.now(),{pairingOnly,sendAllowed});
-        await deliver(db,provider);
-        await deliverHomestay(db,provider);
+        homestayDue(db,now,{pairingOnly,sendAllowed,globalPause});
+        evaluateAutomations(db,now,{pairingOnly,sendAllowed,globalPause,activeRunIds:activeAutomationRuns},notifySafe);
+        await deliver(db,provider,{globalPause});
+        await deliverHomestay(db,provider,{globalPause});
       }
-      if (Date.now()-(backups.latest() || 0)>=86400000) {
+      if (now-lastMetricAt>=60_000) {
+        lastMetricAt=now;
+        db.prepare('INSERT OR REPLACE INTO metrics_history(sampled_at,cpu,worker_rss,ram_used,disk_free,whatsapp_status) VALUES (?,?,?,?,?,?)')
+          .run(now,cpu,process.memoryUsage.rss(),totalmem()-freemem(),storage?.free ?? null,provider.status);
+        db.prepare('DELETE FROM metrics_history WHERE sampled_at<?').run(now-86_400_000);
+      }
+      if (now-(backups.latest() || 0)>=86400000) {
         await backups.run();
+        notifySafe({ category:'backup_completed', severity:'info', title:'Backup otomatis selesai', body:'Snapshot SQLite harian berhasil dibuat.', page:'Backup' });
         const removed=pruneTaskPhotos(db,Number(process.env.CHARISNA_PHOTO_RETENTION_DAYS));
         if (removed) audit('Retensi foto diterapkan',String(removed));
       }
       heartbeat=Date.now();
-    })().catch(error=>console.error('Worker gagal:',error.code || error.name)).finally(()=>{running=undefined;});
+    })().catch(error=>{
+      console.error('Worker gagal:',error.code || error.name);
+      notifySafe({ category:'application_error', severity:'critical', title:'Gangguan siklus worker', body:String(error.code || error.name || 'Error'), page:'Monitor' });
+    }).finally(()=>{running=undefined;});
   },2000);
   if ((providerKind==='whatsapp' || providerKind==='pairing') && existsSync(join(data,'whatsapp','creds.json'))) void provider.connect();
   console.log('Charisna Smart Bot: http://127.0.0.1:'+port);

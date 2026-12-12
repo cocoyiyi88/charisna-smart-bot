@@ -36,3 +36,11 @@
 - Perbaiki autentikasi pencatat soak setelah sesi dashboard kedaluwarsa.
 - Tambah bukti penolakan worker duplikat dan penghentian terencana pada uji watchdog.
 - Jalankan ulang soak mock. Tag RC masih ditahan.
+
+## 1.1.0 — Command Center Edition (branch `feature/command-center-v1.1`)
+- **Modern Automation Command Center UI:** Desain baru 13 tampilan terorganisir (`Overview`, `WhatsApp Center`, `Automation Studio`, `Smart Scheduler`, `Message Center`, `Template Studio`, `Homestay`, `System Monitor`, `Security Center`, `Notification Center`, `Integration Hub`, `Backup & Recovery`, `Update Center`) dengan ikon Lucide, grafik SVG interaktif, switcher tema gelap/terang/sistem, sidebar collapsible, navigasi mobile tanpa *horizontal overflow* (`360px`–`1920px`), dan Global Search `Ctrl+K`.
+- **Passwordless Reopen (Trusted Device Session):** Login pertama tetap menggunakan kredensial Owner dengan opsi `Ingat perangkat ini` (30/90/365 hari, default 90 hari), penyimpanan hash token `SHA-256` di SQLite (`trusted_sessions`), rotasi geser 24 jam, daftar sesi aktif, dan pencabutan akses per perangkat atau seluruh perangkat (`server/auth.mjs`).
+- **Automation Studio (`WHEN -> IF -> THEN`):** Rule builder interaktif dengan preview, *dry run* (0 pengiriman), duplikasi aturan, cooldown, rate limit harian, *idempotency*, pencegahan loop, dan riwayat eksekusi di `server/automations.mjs`.
+- **System Monitor, Notification Center, & Integration Hub:** Metrik aktual worker/SQLite/WAL/disk/Tailscale dengan riwayat grafik serta ekspor diagnostik/log tersanitasi (`server/analytics.mjs`), pusat notifikasi dengan *quiet hours* WIB (`server/notifications.mjs`), serta Integration Hub berstatus jujur untuk modul mendatang.
+- **Skema SQLite 5 & Keamanan:** Migrasi aditif Skema 4 -> 5, pembatasan endpoint sensitif khusus loopback lokal di worker dan `scripts/tailscale-bridge.mjs`, serta 0 kerentanan pada `npm audit --omit=dev`.
+- **Verifikasi & Artefak:** `lint`, `typecheck`, `vite build` (`500 ms`), `npm test` (`39/39 PASS`), Edge CDP E2E (*passwordless reopen* & responsivitas `360px`–`1920px`), `CHARISNA_PACKAGED` (`1/1 PASS`), dan verifikasi upgrade NSIS `rc.1-lid-fix-candidate` -> `v1.1.0-command-center` (`PASS`). Paket Windows x64 (`Setup` & `Portable`, status *unsigned*) tersedia di `release/v1.1.0-command-center`.

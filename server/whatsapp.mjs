@@ -1,4 +1,23 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { photoLimit } from './whatsapp-photos.mjs';
+
+function maskPhoneJid(raw) {
+  const digits = String(raw || '').split(':')[0].split('@')[0].replace(/\D/g, '');
+  if (digits.length < 6) return digits ? '***' : null;
+  return digits.slice(0, 4) + '****' + digits.slice(-3);
+}
+
+function readMaskedCredsNumber(directory) {
+  try {
+    const file = join(directory, 'creds.json');
+    if (!existsSync(file)) return null;
+    const creds = JSON.parse(readFileSync(file, 'utf8'));
+    return maskPhoneJid(creds?.me?.id);
+  } catch {
+    return null;
+  }
+}
 
 function normalizeJid(jid) {
   if (typeof jid !== 'string' || !jid) return '';
@@ -35,7 +54,22 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
   const reconnectDelay = options.reconnectDelay || (count => Math.min(120_000, 2000 * 2 ** count));
 
   let socket, timer, retries = 0, generation = 0;
-  let downloading = 0, sendCalls = 0;
+  let downloading = 0, sendCalls = 0, reconnectCount = 0;
+  let maskedNumber = readMaskedCredsNumber(directory);
+  const connectionEvents = [];
+  const onStatus = typeof options.onStatus === 'function' ? options.onStatus : null;
+
+  function recordStatus(nextStatus, detail = '') {
+    const prev = provider.status;
+    provider.status = nextStatus;
+    if (prev !== nextStatus) {
+      connectionEvents.unshift({ time: Date.now(), status: nextStatus, detail });
+      if (connectionEvents.length > 50) connectionEvents.length = 50;
+      if (onStatus) {
+        try { onStatus(nextStatus, prev, detail); } catch {}
+      }
+    }
+  }
 
   function assertSendAllowed() {
     if (pairingOnly || !canSend) {
@@ -61,9 +95,12 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
     get pairingOnly() { return pairingOnly; },
     get canSend() { return canSend; },
     get sendCalls() { return sendCalls; },
+    get reconnectCount() { return reconnectCount; },
+    get maskedNumber() { return maskedNumber || readMaskedCredsNumber(directory); },
+    get connectionEvents() { return connectionEvents.slice(); },
     async connect() {
       if (['connected','connecting','reconnecting','qr'].includes(this.status)) return;
-      this.status = 'connecting';
+      recordStatus('connecting', 'Membuka koneksi WhatsApp');
       const attempt = ++generation;
       try {
         const { default: makeSocket, useMultiFileAuthState, DisconnectReason, downloadContentFromMessage } = await loadBaileys();
@@ -124,26 +161,28 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
         });
         socket.ev.on('connection.update', ({ connection, qr, lastDisconnect }) => {
           if (socket !== current || attempt !== generation) return;
-          if (qr) { this.qr=qr; this.status='qr'; }
+          if (qr) { this.qr=qr; recordStatus('qr', 'Menunggu pemindaian QR'); }
           if (connection === 'open') {
+            if (this.lastConnected !== null) reconnectCount += 1;
             retries=0;
-            this.status='connected';
             this.qr=null;
             this.lastConnected=Date.now();
+            maskedNumber = maskPhoneJid(current?.user?.id) || readMaskedCredsNumber(directory);
+            recordStatus('connected', 'Terhubung');
           }
           if (connection === 'close') {
             this.qr=null;
             socket=null;
             if (lastDisconnect?.error?.output?.statusCode === DisconnectReason.loggedOut) {
-              this.status='authentication';
+              recordStatus('authentication', 'Sesi keluar, perlu taut ulang');
               return;
             }
-            this.status='reconnecting';
+            recordStatus('reconnecting', 'Terputus sementara, menyambung ulang');
             timer=setTimeout(() => { this.status='disconnected'; void this.connect(); }, reconnectDelay(retries++));
           }
         });
       } catch {
-        this.status='error';
+        recordStatus('error', 'Koneksi gagal');
       }
     },
     stop() {
@@ -153,7 +192,12 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
       socket=null;
       current?.end();
       this.qr=null;
-      this.status='disconnected';
+      recordStatus('disconnected', 'Dihentikan');
+    },
+    async reconnect() {
+      this.stop();
+      reconnectCount += 1;
+      await this.connect();
     },
     async listGroups() {
       if (!this.connected) throw new Error('Hubungkan WhatsApp terlebih dahulu.');

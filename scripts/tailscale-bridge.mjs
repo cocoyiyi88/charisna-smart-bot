@@ -3,10 +3,16 @@ import { readFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
 import { pipeline } from 'node:stream';
 
-const readPaths=new Set(['/','/favicon.ico','/api/session','/api/dashboard','/api/workspace','/api/export']);
+const readPaths=new Set([
+  '/','/favicon.ico','/api/session','/api/dashboard','/api/workspace','/api/export',
+  '/api/search','/api/sessions','/api/system/logs','/api/diagnostics/export'
+]);
 const writePaths=new Set([
   '/api/login','/api/logout','/api/sync','/api/group',
-  '/api/template','/api/template/delete','/api/reminder','/api/reminder/status','/api/workspace/reminder/status',
+  '/api/template','/api/template/delete','/api/reminder','/api/reminder/status','/api/reminder/duplicate',
+  '/api/workspace/reminder/status','/api/queue/retry','/api/global-pause',
+  '/api/automation','/api/automation/status','/api/automation/duplicate','/api/automation/delete','/api/automation/dry-run',
+  '/api/notifications/read','/api/settings/quiet-hours','/api/sessions/revoke',
   '/api/homestay','/api/homestay/holiday','/api/homestay/status','/api/homestay/photo',
   '/api/backup','/api/backup/inspect','/api/account','/api/account/status','/api/account/grants'
 ]);
@@ -41,7 +47,7 @@ export function createServeBridge({origin,allowedLogin,backendPort,qr}) {
       reply(res,403,'Tindakan ini tidak diizinkan melalui akses privat.');return;
     }
     const headers={host:backend,'x-charisna-proxy':'tailscale-bridge'};
-    for (const name of ['cookie','accept','content-type','content-length']) if (req.headers[name]) headers[name]=req.headers[name];
+    for (const name of ['cookie','accept','content-type','content-length','user-agent']) if (req.headers[name]) headers[name]=req.headers[name];
     if (req.headers.origin) headers.origin='http://'+backend;
     const upstream=request({hostname:'127.0.0.1',port:backendPort,path:pathname+search,method:req.method,headers,timeout:30000},incoming=>{
       const result={...incoming.headers};
