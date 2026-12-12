@@ -2,7 +2,8 @@ import React, { useState } from 'react';
 import { TaskPhotos, type Photo, type Task } from './task-photos';
 
 type Group={id:string;name:string;active:number};
-type Module={group_id:string;name:string;paused:number};
+type Member={sender:string;owner:number};
+type Module={group_id:string;name:string;paused:number;members?:Member[]};
 type Holiday={group_id:string;day:string};
 type Props={
   groups:Group[]; modules:Module[]; tasks:Task[]; holidays:Holiday[]; photos:Photo[];
@@ -10,8 +11,26 @@ type Props={
   busy:boolean; mutate:(path:string,body:object,message:string)=>Promise<void>
 };
 
+function formatJid(sender:string) {
+  const match=/^(\d+)@s\.whatsapp\.net$/.exec(sender.trim());
+  return match ? '+'+match[1]+' ('+sender.trim()+')' : sender;
+}
+
 export function Homestay({groups,modules,tasks,holidays,photos,upload,busy,mutate}:Props) {
   const [filter,setFilter]=useState('');
+  const [group,setGroup]=useState('');
+  const [owner,setOwner]=useState('');
+  const [members,setMembers]=useState('');
+  const selectedGroup=groups.find(item=>item.id===group);
+  const operatorList=members.split(/[\s,]+/).filter(Boolean);
+  function pickGroup(id:string) {
+    setGroup(id);
+    const existing=modules.find(item=>item.group_id===id);
+    if (!existing) {setOwner('');setMembers('');return;}
+    const list=existing.members ?? [];
+    setOwner(list.find(item=>item.owner)?.sender ?? '');
+    setMembers(list.filter(item=>!item.owner).map(item=>item.sender).join('\n'));
+  }
   return <div className="overview">
     <section className="panel"><h2>Riwayat kebersihan</h2>
       <label>Grup<select value={filter} onChange={event=>setFilter(event.target.value)}>
@@ -28,19 +47,34 @@ export function Homestay({groups,modules,tasks,holidays,photos,upload,busy,mutat
     </section>
     <section className="panel"><h2>Aktifkan modul</h2>
       <p>Jadwal Senin dan Kamis untuk Kos Depan. Selasa dan Jumat untuk Kos Belakang.</p>
-      {!!modules.length && <ul className="rows">{modules.map(module=><li key={module.group_id}>
-        <span>{module.name} · {module.paused?'Dijeda':'Aktif'}</span>
-        <button disabled={busy} onClick={()=>void mutate('homestay/status',{group:module.group_id,paused:!module.paused},'Status modul diperbarui.')}>{module.paused?'Lanjutkan':'Jeda'}</button>
-      </li>)}</ul>}
-      {groups.some(group=>group.active) ? <form onSubmit={event=>{
+      {!!modules.length && <ul className="rows">{modules.map(module=>{
+        const registered=module.members ?? [];
+        return <li key={module.group_id}>
+          <div>
+            <strong>{module.name}</strong> · {module.paused?'Dijeda':'Aktif'}
+            {registered.length>0 && <div className="muted">
+              {registered.map(member=><div key={member.sender}>
+                {member.owner?'Owner':'Operator'}: {formatJid(member.sender)} · Grup {module.name}
+              </div>)}
+            </div>}
+          </div>
+          <button disabled={busy} onClick={()=>void mutate('homestay/status',{group:module.group_id,paused:!module.paused},'Status modul diperbarui.')}>{module.paused?'Lanjutkan':'Jeda'}</button>
+        </li>;
+      })}</ul>}
+      {groups.some(item=>item.active) ? <form onSubmit={event=>{
         event.preventDefault();
-        void mutate('homestay',Object.fromEntries(new FormData(event.currentTarget)),'Modul Homestay diperbarui.');
+        void mutate('homestay',{group,owner,members},'Modul Homestay diperbarui.');
       }}>
-        <label>Grup tujuan<select name="group" required><option value="">Pilih grup aktif</option>
-          {groups.filter(group=>group.active).map(group=><option key={group.id} value={group.id}>{group.name}</option>)}
+        <label>Grup tujuan<select name="group" required value={group} onChange={event=>pickGroup(event.target.value)}><option value="">Pilih grup aktif</option>
+          {groups.filter(item=>item.active).map(item=><option key={item.id} value={item.id}>{item.name}</option>)}
         </select></label>
-        <label>JID WhatsApp owner<input name="owner" placeholder="628123456789@s.whatsapp.net" required maxLength={128}/></label>
-        <label>JID operator<textarea name="members" rows={3} placeholder="Satu JID per baris"/></label>
+        <label>JID WhatsApp owner<input name="owner" value={owner} onChange={event=>setOwner(event.target.value)} placeholder="628123456789@s.whatsapp.net" required maxLength={128}/></label>
+        <label>JID operator<textarea name="members" rows={3} value={members} onChange={event=>setMembers(event.target.value)} placeholder="Satu JID per baris"/></label>
+        {selectedGroup && (owner.trim() || operatorList.length>0) && <div className="muted">
+          Terdaftar untuk grup <strong>{selectedGroup.name}</strong>:
+          {owner.trim() && <div>Owner: {formatJid(owner)}</div>}
+          {operatorList.map(item=><div key={item}>Operator: {formatJid(item)}</div>)}
+        </div>}
         <p className="muted">Menyimpan formulir mengganti daftar peserta pada grup terpilih.</p>
         <button className="primary" disabled={busy}>Simpan dan aktifkan</button>
       </form>:<p className="empty">Aktifkan grup tujuan melalui halaman Grup.</p>}

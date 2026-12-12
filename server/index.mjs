@@ -181,7 +181,8 @@ async function api(req,res,path,local) {
       templates:db.prepare('SELECT * FROM message_templates ORDER BY title').all(),
       reminders:db.prepare('SELECT r.*,g.name AS group_name,a.name AS attachmentName,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM reminders r JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_attachments a ON a.reminder_id=r.id ORDER BY r.next_at').all(),
       queue:db.prepare('SELECT q.*,r.title,g.name AS group_name FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id ORDER BY q.due_at DESC LIMIT 100').all(),
-      homestay:db.prepare('SELECT h.*,g.name FROM homestay_groups h JOIN groups g ON g.id=h.group_id ORDER BY g.name').all(),
+      homestay:db.prepare('SELECT h.*,g.name FROM homestay_groups h JOIN groups g ON g.id=h.group_id ORDER BY g.name').all()
+        .map(module=>({...module,members:db.prepare('SELECT sender,owner FROM homestay_members WHERE group_id=? ORDER BY owner DESC,sender').all(module.group_id)})),
       tasks:db.prepare('SELECT t.*,g.name FROM homestay_tasks t JOIN groups g ON g.id=t.group_id ORDER BY day DESC,group_id LIMIT 100').all(),
       holidays:db.prepare('SELECT * FROM homestay_holidays ORDER BY day').all(),
       audit:db.prepare('SELECT * FROM audit ORDER BY id DESC LIMIT 50').all(),

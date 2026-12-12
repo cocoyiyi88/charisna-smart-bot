@@ -55,12 +55,17 @@ test('loopback setup, session, guarded API, and backup', async () => {
     assert.equal((await call('connect',{acknowledge:true},cookie)).status,200);
     assert.equal((await call('sync',{},cookie)).status,200);
     assert.equal((await call('group',{id:'homestay-mock@g.us',active:true},cookie)).status,200);
-    const settings={group:'homestay-mock@g.us',owner:'62800000001@s.whatsapp.net'};
+    const settings={group:'homestay-mock@g.us',owner:'62800000001@s.whatsapp.net',members:'62800000002@s.whatsapp.net'};
     assert.equal((await call('homestay',settings,cookie)).status,200);
     assert.equal((await call('homestay/holiday',{group:settings.group,date:'2026-12-25'},cookie)).status,200);
     assert.equal((await call('homestay',{...settings,group:'uji-mock@g.us'},cookie)).status,400);
     const configured=await (await call('dashboard',undefined,cookie)).json();
     assert.equal(configured.homestay.length,1);
+    assert.ok(configured.homestay[0].name);
+    assert.deepEqual(configured.homestay[0].members,[
+      {sender:'62800000001@s.whatsapp.net',owner:1},
+      {sender:'62800000002@s.whatsapp.net',owner:0}
+    ]);
     assert.equal(configured.holidays.length,1);
     assert.equal((await call('template',{title:'Pagi',message:'{{nama_grup}} {{jam}}'},cookie)).status,200);
     assert.equal((await call('template',{title:'Rusak',message:'{{constructor}}'},cookie)).status,400);

@@ -1,5 +1,40 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Pembaruan UI Peserta Homestay, Rebuild Kandidat & Upgrade Live (12 Desember 2026, 08.05 WIB)
+
+**A. Identitas proyek.** Charisna Smart Bot `1.0.0-rc.1`, `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `develop`. Baseline sebelum pembaruan `3735efd63d130bcfd9ceb5df4568b59595455866` (mengakhiri freeze aplikasi `3542159d` dengan perubahan UI/API daftar anggota Homestay pada `server/index.mjs`, `client/main.tsx`, `client/homestay.tsx`, serta regresi `test/http.test.mjs`).
+
+**B. Pekerjaan.** Menambahkan tampilan daftar nomor/JID Owner & Operator beserta nama grup pada halaman Homestay (`/api/dashboard` menyertakan `homestay[].members`, form Homestay pre-fill grup terpilih + pratinjau langsung nomor dan grup terdaftar), mempaketkan ulang kandidat Windows ke `release/rc.1-homestay-members-candidate`, memverifikasi QA 34/34 + packaged smoke + NSIS upgrade/rollback dua arah, mencadangkan SQLite, dan mengupgrade instalasi produksi secara aman dengan mempertahankan `CHARISNA_REAL_WHATSAPP=1`.
+
+**C. Data, keamanan, dan backup.**
+- Snapshot SQLite pra-upgrade dibuat via Online Backup API: `release/pre-upgrade-backup-local/charisna-pre-homestay-ui-20261212-080325.sqlite` (SHA-256 `45b58d8dfdd579d957bfa7a8d7783bf5d5a38013c25f5e5dcbd53522dc23d791`), `schema=4`, `integrity=ok`, `fk=0`.
+- `npm.cmd audit --omit=dev`: **0 vulnerabilities**.
+- Kandidat lama `release/rc.1-pairing-candidate` tetap utuh sebagai artefak rollback.
+
+**D. Hasil uji.**
+- **QA penuh (`PASS`):** `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` (`dist/assets/index-JW815SZu.js`, `191 ms`), dan `npm.cmd test` **`34/34 PASS, 0 FAIL, 0 SKIPPED`** (`13.005,56 ms`, termasuk verifikasi `homestay[0].name` & `homestay[0].members`).
+- **Packaging & verifikasi aset (`PASS`):** `release/rc.1-homestay-members-candidate` (unsigned Windows x64, Electron `45.6.1`, `electron-builder` `26.18.1`):
+  - `Charisna-Smart-Bot-Setup.exe`: `204508493f9420f5a9831fcffc829b9efbde12c331e732641da6791b2f8e4966`
+  - `Charisna-Smart-Bot-Portable.exe`: `dc9bdedc95dd9eb7f568f7f2970ba336de99e0acf8e26939ea8c7e683566edf3`
+  - `win-unpacked\Charisna Smart Bot.exe`: `29aa020e7aa428789ed29d8f5af9251717edf81477834c96bb26c030eed6a2fc`
+  - `win-unpacked\resources\app.asar`: `83c9210485010622418a63ef62328b895487249ffdfd63555a49a3ab380a0a99`
+  - `Verify-ReleaseAssets.ps1` `Verified: True`; `node --test test/http.test.mjs` (`CHARISNA_PACKAGED`) **`1/1 PASS`** (`4.650,04 ms`); `scripts/verify-nsis-upgrade.mjs` **`PASS`** dua arah (`rc.1-pairing-candidate` ↔ `rc.1-homestay-members-candidate`).
+- **Upgrade produksi & live mode (`PASS`):** `Charisna-Smart-Bot-Setup.exe /S` exit `0`; hash EXE (`29aa020e...`) dan `app.asar` (`83c92104...`) terpasang cocok kandidat. Aplikasi aktif via `--startup-minimized` (Desktop `4300` → Watchdog `13936` → Worker `7948`). `/api/health` melaporkan `provider="whatsapp"`, `pairingOnly=false`, `sendAllowed=true`, bundle `/assets/index-JW815SZu.js` aktif (`Terdaftar untuk grup`), HTTPS `200`, Hermes `302`, dan SQLite `schema=4`, `integrity=ok`, `fk=0`, `groups=[Khusus:active]`, 0 antrean.
+
+**E. Deployment dan rilis.** Paket produksi lokal menjalankan build terbaru `rc.1-homestay-members-candidate`. Tag `v1.0.0-rc.1` dan `v1.0.0` menunggu penyelesaian uji nyata grup `Khusus` (Phase 9A butir 7–10) dan reboot terencana (Phase 9B) serta soak 24 jam kandidat final sebelum Stable.
+
+**F. Status proyek.** **PASS** untuk pembaruan UI/API Homestay, rebuild, QA 34/34, verifikasi NSIS dua arah, dan upgrade produksi live. **REQUIRES OWNER ACTION** untuk penyegaran dashboard, pendaftaran JID Owner/Operator grup `Khusus`, dan pengiriman `!ping` serta rangkaian uji Phase 9A butir 7–10.
+
+**G. Anomali dan batas bukti.** Perubahan kode baru di UI & API mengubah commit aplikasi dari freeze `3542159d`; soak final 24 jam sebelum Stable akan dijalankan menggunakan executable kandidat final ini setelah RC.1 tervalidasi.
+
+**H. Langkah berikutnya.** P0 Owner refresh dashboard, daftarkan JID pada modul Homestay grup `Khusus` (verifikasi nomor & nama grup tampil), lalu kirim `!ping` dan lanjutkan uji Phase 9A butir 7–10. P1 lanjut Phase 9B reboot Windows & Phase 9C rilis `v1.0.0-rc.1`. P2 jalankan soak final 24 jam kandidat Stable.
+
+**I. Fokus review PC.** Verifikasi diff UI/API Homestay (`server/index.mjs`, `client/main.tsx`, `client/homestay.tsx`, `test/http.test.mjs`), hasil 34/34, SHA-256 kandidat `rc.1-homestay-members-candidate`, NSIS upgrade/rollback dua arah, dan upgrade produksi live Worker PID `7948`.
+
+**J. Prompt untuk Shion/Codex PC.**
+
+> Review pembaruan Homestay UI/API Charisna Smart Bot di `D:\Charisna Smart Bot` (branch `develop`). Perubahan mencakup `server/index.mjs`, `client/main.tsx`, `client/homestay.tsx`, dan `test/http.test.mjs` untuk menampilkan peran, nomor/JID Owner & Operator, serta nama grup saat mendaftar dan pada daftar modul Homestay. QA lulus `lint`/`typecheck`/`build`/`34/34 test`/`npm audit --omit=dev` 0 vuln; kandidat baru `rc.1-homestay-members-candidate` (Setup `20450849...`, Portable `dc9bdedc...`, EXE `29aa020e...`, app.asar `83c92104...`) lulus `Verify-ReleaseAssets`, `CHARISNA_PACKAGED` smoke, dan `verify-nsis-upgrade.mjs` dua arah; backup pra-upgrade `45b58d8d...`; instalasi produksi terupgrade ke PID worker `7948` (`provider="whatsapp"`, `pairingOnly=false`, `sendAllowed=true`, HTTPS `200`, Hermes `302`, SQLite `schema=4`/`integrity=ok`/`fk=0`). Menunggu uji nyata grup `Khusus` bersama Owner (Phase 9A butir 7–10) lalu Phase 9B reboot dan Phase 9C `v1.0.0-rc.1`.
+
 ## Phase 9A (Tahap 1–6) — Aktivasi Live Mode Terkendali (12 Desember 2026, 07.43 WIB)
 
 **A. Identitas proyek.** Charisna Smart Bot `1.0.0-rc.1`, `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `develop`. Baseline pra-sesi `1167de434921ba841dd0cb0d0767771fad416919` (Application commit beku tetap `3542159d5490e211837c7b4623b31e79b9ea134a`).

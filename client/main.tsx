@@ -17,7 +17,7 @@ type Dashboard = {
   backupCatalog:{created:number;filename:string}[];
   accounts:Account[]; photos:Photo[];
   diagnostics:{mode:string;provider:string;data:string;database:string;schema:number;pairingOnly?:boolean;sendAllowed?:boolean};
-  mock:boolean; homestay:{group_id:string;name:string;paused:number}[]; tasks:{group_id:string;name:string;day:string;title:string;status:string;checklist:string}[]; holidays:{group_id:string;day:string}[]; network?:DashboardNetwork|null; networkError?:string;
+  mock:boolean; homestay:{group_id:string;name:string;paused:number;members?:{sender:string;owner:number}[]}[]; tasks:{group_id:string;name:string;day:string;title:string;status:string;checklist:string}[]; holidays:{group_id:string;day:string}[]; network?:DashboardNetwork|null; networkError?:string;
   whatsapp:string; qr:string|null; lastConnected:number|null; groups:Group[]; reminders:Reminder[];
   queue:{id:number; title:string; due_at:number; group_name:string; status:string}[];
   audit:{id:number; time:number; action:string; target:string}[];
