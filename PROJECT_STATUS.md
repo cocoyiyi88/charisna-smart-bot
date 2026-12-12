@@ -1,5 +1,7 @@
 # Status Charisna Smart Bot
 
+Pra-live QA penuh, audit ZIP bukti privat Phase 8 (`d54032e9...`), verifikasi upgrade/rollback NSIS dua arah, dan snapshot backup SQLite pra-live (`3fbfc555...`) **PASS** pada 12 Desember 2026 pukul 07.35 WIB. Aplikasi tetap beku pada `3542159d` dengan runtime produksi pairing-only aktif (PID `16240`). Siap untuk jendela Validasi WhatsApp Live (grup Khusus) dan reboot terencana bersama Owner; Huawei MatePad SE 11 tetap ditunda. [Handover terkini](docs/CODEX_HANDOVER.md#verifikasi-mandiri-pra-live-qa-penuh--audit-zip-phase-8-12-desember-2026-0735-wib)
+
 Phase 8 **PASS** pada 12 Desember 2026. Audit observasi pairing-only 24 jam merekonsiliasi 1.441 sampel valid, 0 gagal, HTTPS 200 dan nol panggilan kirim. RC.1 dan Stable tetap HOLD. [Bukti Phase 8](docs/CODEX_HANDOVER.md#audit-akhir-phase-8--pass-12-desember-2026)
 
 Pada 11 Desember 2026 kandidat Phase 7 yang disetujui sudah terpasang. Pairing-only, sinkronisasi Khusus, nol pemanggilan kirim dan reconnect dengan sesi lama lulus. Huawei ditunda oleh Owner. RC.1 dan Stable tetap ditahan. [Hasil Phase 7](docs/CODEX_HANDOVER.md#phase-7--status-terkini-11-desember-2026-sekitar-0009-wib)

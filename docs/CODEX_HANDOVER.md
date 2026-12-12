@@ -1,5 +1,53 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Verifikasi Mandiri Pra-Live, QA Penuh & Audit ZIP Phase 8 (12 Desember 2026, 07.35 WIB)
+
+**A. Identitas proyek.** Charisna Smart Bot `1.0.0-rc.1`, `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `develop`. Baseline commit `4822339d8a2fcab3798d40096a626ed6` (Application commit beku tetap `3542159d5490e211837c7b4623b31e79b9ea134a`, diverifikasi `git diff --exit-code 3542159..HEAD -- server/ desktop/ client/ package.json electron-builder.yml` exit `0`).
+
+**B. Pekerjaan.** Menjalankan otorisasi penuh tahap awal secara non-destruktif: (1) audit independen ZIP bukti privat Phase 8 beserta rekonsiliasi 1.441 sampel mentah; (2) QA penuh (`lint`, `typecheck`, `build`, `npm test`, `npm audit`, verifikasi SHA-256 aset rilis & biner terpasang, smoke `CHARISNA_PACKAGED`, serta simulasi upgrade & rollback NSIS); (3) verifikasi operasional Windows non-destruktif dan snapshot backup SQLite pra-live; serta (4) pembaruan dokumen handover ini sebelum gerbang otentikasi/fisik Owner.
+
+**C. Data, keamanan, dan backup.**
+- `npm.cmd audit --omit=dev`: **0 vulnerabilities** (`PASS`). `npm.cmd audit` penuh melaporkan 11 temuan moderat dev/build-tooling (`@electron/asar`, `@electron/universal`, `app-builder-lib`, `dmg-builder`, `electron-builder`, `electron-builder-squirrel-windows`, `electron-winstaller`, `glob`, `minimatch`, `rimraf`, `temp`), tanpa perubahan atau `npm audit fix --force`.
+- Pemeriksaan artefak `release/rc.1-pairing-candidate`: 0 file `.sqlite`, `.db`, `creds.json`, atau `.env`.
+- Snapshot backup SQLite pra-live dibuat via Online Backup API di luar Git: `release/pre-live-backup-local/charisna-pre-live-20261212-073433.sqlite` (SHA-256 `3fbfc5550fa3ff2e69b4a1913a2de05d00f5ae0057b02566ece07ad6de217e0c`), terverifikasi `schema=4`, `integrity=ok`, `fk=0`, `ownerExists=true`, `activeGroups=1`, `activeReminders=0`, `waitingQueue=0`, `waitingHomestay=0`. Produksi tetap `CHARISNA_REAL_WHATSAPP=pairing` dengan `sendAllowed=false`.
+
+**D. Hasil uji.**
+- **Audit ZIP bukti privat Phase 8 (`PASS`):** `%LOCALAPPDATA%\CharisnaSmartBot-Remote\Charisna-Smart-Bot-Phase8-Private-Evidence.zip` cocok SHA-256 `d54032e9cb58d69bddca5f8e0f0b4ef3e478884c2dbf696b93848b42eef8afd1`. Kelima berkas cocok terhadap `SHA256SUMS.txt` (`summary.json` `cd8cf28c...`, `samples.sanitized.jsonl` `d8dd0441...`, `final-reconciliation.json` `5c812946...`, `verification.json` `82df5fa5...`, `windows-correlation.json` `13cf0e5e...`). Rekonsiliasi independen 1.441 sampel (`tick` 0..1440): `0` gagal, `0` non-monotonic time, `0` uptime regression, interval `59.973–60.034 ms`, span `86.399,993 dtk` (`summary.elapsedSeconds=86400,149 dtk`), PID tunggal `16240` (watchdog `13480`), `5` transisi `lastConnected` (6 nilai unik) pada PID yang sama, CPU min/avg/max `0 / 0,0341 / 3,8643%`, RSS `119,80 / 131,64 / 136,73 MiB`, heartbeat `-11 / 988 / 1995 ms`, DB tetap `155.648 B`, WAL `12.392 -> 28.872 B`, log tetap `1.084 B`, HTTPS `200` dan WhatsApp `connected` di seluruh 1.441 sampel, kedua antrean kosong, dan `providerSendCalls=0` pada 1.441/1.441 sampel.
+- **Full QA (`PASS`):** `npm.cmd run lint` exit `0`; `npm.cmd run typecheck` exit `0`; `npm.cmd run build` exit `0` (`185 ms`); `npm.cmd test` **`34/34 PASS, 0 FAIL, 0 SKIPPED`** (`13.581,89 ms`); `Verify-ReleaseAssets.ps1` `Verified: True` (`Setup` `fb8f3547...`, `Portable` `08cbacfd...`); EXE terpasang `96d577cb...` dan `app.asar` `74d6e27c...` cocok kandidat `win-unpacked`; `node --test test/http.test.mjs` (`CHARISNA_PACKAGED`) **`1/1 PASS`** (`4.841,70 ms`); `scripts/verify-nsis-upgrade.mjs` **`PASS`** dua arah (`rc.1-startup-installer` → kandidat `fb8f3547...` dan rollback kandidat → `rc.1-startup-installer`, exit `0`).
+- **Windows operasional non-destruktif (`PASS`):** `http://127.0.0.1:4317/api/health` (`pid=16240`, `ready=true`, `provider=pairing`, `pairingOnly=true`, `sendAllowed=false`), `https://csb-server.tail139a83.ts.net/api/session` (`HTTP 200`), `http://127.0.0.1:9119/` (`HTTP 302 Location: /auth/login?provider=nous&next=%2F`, Hermes utuh), HKCU Run `Charisna Smart Bot --startup-minimized` aktif, Task Scheduler `Charisna Smart Bot Tailscale Bridge` & `Host` `Running`, proses desktop `632` → watchdog `13480` → worker `16240`, Tailscale `BackendState=Running`, `ForceDaemon=true`, `SelfOnline=true`, peers `csb-node` (`Online=True`), `ZENN-PC` (`Online=True`), `Infinix NOTE 40 Pro+ 5G` (`Online=False` saat probe).
+
+**E. Deployment dan rilis.** Artefak unsigned `release/rc.1-pairing-candidate` dan instalasi produksi `3542159d` tetap utuh. Tag `v1.0.0-rc.1` dan `v1.0.0` belum diterbitkan karena uji WhatsApp live dan reboot terencana memerlukan keterlibatan Owner. Huawei MatePad SE 11 tetap ditunda (bukan penghambat RC.1/Stable).
+
+**F. Status proyek.** **PASS** untuk finalisasi Phase 8, QA penuh 34/34 + packaged + upgrade/rollback, dan backup SQLite pra-live. **REQUIRES OWNER ACTION** untuk: (1) login dashboard + pesan grup Khusus dari HP pada jendela WhatsApp Live Validation (`CHARISNA_REAL_WHATSAPP=1`), dan (2) logon Windows interaktif setelah reboot terencana.
+
+**G. Anomali dan batas bukti.** Tidak ada anomali baru. Pengujian pesan WhatsApp nyata dan logon pasca-reboot belum dijalankan karena membutuhkan kata sandi Owner/pesan masuk non-`fromMe` serta logon Windows interaktif. `Infinix NOTE 40 Pro+ 5G` tercatat pada tailnet (`Online=False` saat probe).
+
+**H. Langkah berikutnya.** P0 terima input/aksi Owner untuk login dashboard & pesan uji grup Khusus saat transisi ke `CHARISNA_REAL_WHATSAPP=1`. P1 jalankan seluruh checklist live WhatsApp (grup Khusus saja), lalu reboot Windows terencana & verifikasi startup tanpa membuka dashboard. P2 terbitkan `v1.0.0-rc.1`, lalu jalankan soak final 24 jam kandidat Stable sebelum merge ke `main` dan rilis `v1.0.0`.
+
+**I. Fokus review PC.** Verifikasi bahwa seluruh gerbang pra-live (Phase 8 ZIP, QA 34/34, packaged smoke, NSIS upgrade/rollback dua arah, dan snapshot backup pra-live `3fbfc555...`) telah lulus dan siap menuju jendela live WhatsApp + reboot bersama Owner.
+
+**J. Prompt untuk Shion/Codex PC.**
+
+> Review independen hasil pra-live Charisna Smart Bot v1.0.0-rc.1 di `D:\Charisna Smart Bot` (branch `develop`). Pastikan aplikasi beku `3542159d` (git diff exit 0), audit ZIP bukti Phase 8 (`d54032e9...` dan kelima SHA-256 isi arsip + 1.441 sampel `providerSendCalls=0`), QA penuh terbaru (`lint`/`typecheck`/`build`/`34/34 test`/`npm audit --omit=dev` 0 vuln/`Verify-ReleaseAssets`/`CHARISNA_PACKAGED` smoke/NSIS upgrade & rollback dua arah PASS), operasional Windows non-destruktif (PID `16240`, watchdog `13480`, HTTPS 200, Hermes 302, Tailscale Running), serta backup pra-live `3fbfc555...` (`schema=4`, `integrity=ok`, `fk=0`). Konfirmasi kesiapan memasuki validasi WhatsApp live (grup Khusus) dan reboot terencana bersama Owner.
+
+## Audit visibilitas GitHub, 12 Desember 2026
+
+**Hasil akhir PASS.** Owner memilih repo yang sama. GitHub mengonfirmasi ID repository yang sama dan visibilitas public. API tanpa autentikasi dan akses Git tanpa credential helper berhasil. SHA develop 4822339d8a2fcab3798d40c6593b40096a626ed6 dan main a8058fe09215e81a6debd9697ac862c26826d75e cocok dengan baseline. Catatan ini disimpan lokal. RC.1 dan Stable tetap HOLD.
+
+Perubahan visibilitas **PENDING keputusan Owner**. Audit lokal menemukan alamat akses privat, IP tailnet, dan rincian operasional yang masih tercatat pada dokumentasi serta riwayat Git. Audit berbasis pola tidak menemukan kecocokan tanda tangan token atau private key. Aset rilis dan riwayat Actions belum diaudit untuk publikasi. Visibilitas belum diubah. Baseline develop remote 4822339d8a2fcab3798d40c6593b40096a626ed6. RC.1 dan Stable tetap HOLD.
+
+> Untuk review berikutnya, pilih publikasi repositori lama setelah meninjau riwayat, Actions dan aset rilis, atau terbitkan snapshot source yang disanitasi pada repositori publik terpisah. Utamakan preservasi bukti dan pengaturan produksi.
+
+
+## Handover bukti privat Phase 8
+
+Referensi review di develop publik adalah `4822339d8a2fcab3798d40c6593b40096a626ed6`. Shion menerima PASS berdasarkan laporan. Audit sampel independen masih menunggu transfer Owner.
+
+Paket `%LOCALAPPDATA%/CharisnaSmartBot-Remote/Charisna-Smart-Bot-Phase8-Private-Evidence.zip` berisi lima berkas bukti yang disanitasi dan `SHA256SUMS.txt`. Validasi struktur, 1.441 sampel, checksum, isi arsip dan pemeriksaan ZIP lulus. SHA-256 paket `d54032e9cb58d69bddca5f8e0f0b4ef3e478884c2dbf696b93848b42eef8afd1`. Paket lokal disiapkan untuk transfer privat. Runtime dan kandidat tetap pada kondisi sebelumnya.
+
+> Shion, verifikasi SHA-256 ZIP dan kelima berkas terhadap manifest. Rekonsiliasi 1.441 sampel dengan ringkasan dan data korelasi Windows, lalu laporkan keputusan independen dan gerbang RC.1 yang masih terbuka. Infinix PASS berdasarkan Owner dan Huawei PENDING. RC.1 serta Stable tetap HOLD.
+
+
 ## Phase 8 — Observasi produksi, 11 Desember 2026
 
 ### Audit akhir Phase 8 — PASS, 12 Desember 2026
