@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
-import { copyFile, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
+import { DatabaseSync, backup } from 'node:sqlite';
 import { SCHEMA_VERSION } from '../server/store.mjs';
 
 const [tool, previous, next] = process.argv.slice(2);
@@ -159,14 +159,20 @@ try {
 
   const v5Audit = checkSqlite(file, SCHEMA_VERSION);
   const recoveryDir = join(data, 'recovery');
-  const snapshots = (await readdir(recoveryDir)).filter(f => f.startsWith(`before-schema-${SCHEMA_VERSION}-`));
+  const snapshots = (await readdir(recoveryDir)).filter(f => f.startsWith(`before-schema-${SCHEMA_VERSION}-`) && f.endsWith('.sqlite'));
   assert.equal(snapshots.length, 1, 'Expected automatic pre-migration Schema 4 snapshot');
   const preMigrationSnapshot = join(recoveryDir, snapshots[0]);
   checkSqlite(preMigrationSnapshot, 4);
 
-  // Archive Schema 5 copy before rollback + verify v1.0 refuses opening raw Schema 5 DB
+  // Archive Schema 5 copy via WAL checkpoint + SQLite Online Backup API before rollback
   const preservedV5Path = join(recoveryDir, 'preserved-schema-5.sqlite');
-  await copyFile(file, preservedV5Path);
+  const activeV5 = new DatabaseSync(file);
+  try {
+    activeV5.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    await backup(activeV5, preservedV5Path);
+  } finally {
+    activeV5.close();
+  }
   const compatStderr = await run(oldDir, async () => {
     const res = await fetch(origin + '/api/session');
     assert.equal(res.status, 503);
@@ -174,9 +180,15 @@ try {
   assert.match(compatStderr, /Database gagal dibuka/);
 
   // Phase D: Rollback DB from pre-migration Schema 4 snapshot & boot v1.0 installer payload
+  await rm(file, { force: true });
   await rm(file + '-wal', { force: true });
   await rm(file + '-shm', { force: true });
-  await copyFile(preMigrationSnapshot, file);
+  const snapDb = new DatabaseSync(preMigrationSnapshot, { readOnly: true });
+  try {
+    await backup(snapDb, file);
+  } finally {
+    snapDb.close();
+  }
   const rollbackAudit = checkSqlite(file, 4);
 
   await run(oldDir, async () => {

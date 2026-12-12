@@ -204,3 +204,18 @@ Bukti asli di `%LOCALAPPDATA%/CharisnaSmartBot-Remote/phase8-20261211-001943`. F
   - `CHARISNA_PACKAGED` `node --test test/http.test.mjs`: **`1/1 PASS`** (`16.578,60 ms`).
   - `scripts/verify-nsis-upgrade.mjs` (`rc.1-lid-fix-candidate` -> `v1.1.0-command-center`): **`PASS`** (`original login, group, reminder, fixture session, schema 5, provider paused`).
   - Benchmark worker packaged terisolasi (mode `mock`, PID `16072`, Skema `5`): `workerRss: 67,49 MiB`, OS `WorkingSet64: 67,52 MiB`, `PrivateMemorySize64: 75,57 MiB`, snapshot CPU awal `13,20%` (`0,53s` CPU saat 2,5 dtk uptime); memori renderer Electron tidak diukur terpisah. Produksi live v1.0 (`PID 11016`, `sendAllowed=true`) dikonfirmasi tidak tersentuh.
+
+## Tindak Lanjut Review Independen v1.1 — PASS Temuan 1–4 & Peluncuran Soak 24 Jam (12 Desember 2026, 22.15 WIB)
+
+- **QA Penuh Pasca-Perbaikan (`PASS`, commit freeze `533504eef09783062b76ea7657ebd356e5ce6694`):** `npm.cmd run lint`, `npm.cmd run typecheck`, `npm.cmd run build` (`470 ms`), `npm.cmd audit --omit=dev` (`0 vulnerabilities`), serta **`npm.cmd test` `42/42 PASS, 0 FAIL, 0 SKIPPED`** (`20.288,45 ms`, mencakup `global-pause.test.mjs`, `automations.test.mjs`, `trusted-session.test.mjs`, `notifications-and-monitor.test.mjs`, dan `migration-rollback.test.mjs`).
+- **E2E Edge CDP (`PASS`):** Passwordless reopen ke `Overview` setelah `Browser.close`, opsi `integration_event` & `send_attachment` `disabled` dengan label jelas, tombol `Cabut sesi ini` pada perangkat aktif, dan 0 *horizontal overflow* di `360`, `390`, `768`, `1024`, `1440`, `1920` px (`logoutFits=true`).
+- **Kandidat Final `release/v1.1.0-final-candidate` (`unsigned`, `PASS`):**
+  - `Charisna-Smart-Bot-Setup.exe` (`127.041.939` B): `fd0be88a43a94d680bd4f1b095eefffa2721c89ceb8178f273974180ff8f6509`
+  - `Charisna-Smart-Bot-Portable.exe` (`114.482.082` B): `feb2921a87b4640818a93bfd8b02f4ddd06fdd2b8def84cfd1f49cc7b35e0e87`
+  - `win-unpacked\Charisna Smart Bot.exe` (`250.806.784` B): `2345273789671364395e398c7e7e09936bbf0b065ba2ce3b3d4729d57a0be14f`
+  - `win-unpacked\resources\app.asar` (`59.620.401` B): `a2b9c2a97caebfab3ee0650b1d0b40982b8bbb5830806934aeea597b496c0892`
+  - `Verify-ReleaseAssets.ps1`: **PASS**; `CHARISNA_PACKAGED` `node --test test/http.test.mjs`: **`1/1 PASS`** (`17.666,80 ms`).
+- **Migrasi Skema 4→5, Arsip Skema 5, & Rollback v1.0 (`PASS`):** `scripts/verify-nsis-upgrade.mjs` (`rc.1-lid-fix-candidate` ↔ `v1.1.0-final-candidate`) meluluskan `v4Audit={4,ok,0}` → `v5Audit={5,ok,0}`, penolakan aman v1.0 pada DB Skema 5, arsip `recovery/preserved-schema-5.sqlite` via `PRAGMA wal_checkpoint(TRUNCATE)` + Online Backup API, serta rollback ke `before-schema-5-*.sqlite` dengan `rollbackAudit={4,ok,0}` dan preservasi akun/grup/jadwal/antrean/Homestay/creds.
+- **Gladi Soak 80s & Soak Final 24 Jam (`IN PROGRESS`):**
+  - Gladi 80s packaged (`CHARISNA_SOAK_SECONDS=80`): **`PASS`** (`complete=true`, `26/26`, `unavailableSamples=0`, `restarts=1`, `sessionRotationVerified=true`, `oldCookieRejectedAfterGrace=true`, `plannedRestartVerified=true`, `sent=6`, `missed=0`, `duplicateOccurrences=0`, `wrongTargetCount=0`, `rss` `64,32–67,84 MiB`, CPU rata-rata `0,93%`, SQLite `schema=5, integrity=ok, fk=0`).
+  - Task Scheduler `Charisna Smart Bot v1.1 Final Soak 24h` aktif sejak `2026-12-12T15:10:43.787Z` (bukti privat `%LOCALAPPDATA%\CharisnaSmartBot-Remote\v1.1-soak-20261212-221041`, port `56911`). Observasi `tick 0..3` mengonfirmasi rotasi 2-tab, penolakan token lama `401`, pemulihan worker `2000 -> 11032`, `0` missed/duplicate/wrong-target, `stderr.log` `0 B`, dan live v1.0 (`PID 11016`) tetap utuh. Menunggu selesainya 24 jam penuh.

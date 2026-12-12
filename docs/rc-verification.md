@@ -34,3 +34,17 @@ Catatan preflight 9 Desember 2026. Snapshot produksi yang diverifikasi merupakan
   - `Charisna-Smart-Bot-Portable.exe`: `114.478.979` byte, SHA-256 `aa504db45563abc51a3ba238701c69e8846bbd3f96c9f7563d77ca5e9f25a0e7`.
 - `Verify-ReleaseAssets.ps1`, `CHARISNA_PACKAGED` (`test/http.test.mjs`), serta simulasi upgrade NSIS `rc.1-lid-fix-candidate` → `v1.1.0-command-center` (`schema=5`) semuanya lulus.
 - **Catatan kontinuitas produksi:** Instalasi produksi live v1.0 (`PID 11016`, `rc.1-lid-fix-candidate`) **belum** diupgrade ke v1.1.0; penerapan ke produksi menunggu selesainya gerbang v1.0, review independen Shion/Codex PC atas `feature/command-center-v1.1`, dan soak biner kandidat v1.1.0.
+
+## Verifikasi Kandidat Final v1.1.0 Pasca-Review (`release/v1.1.0-final-candidate`)
+
+- **Application Freeze Commit:** `533504eef09783062b76ea7657ebd356e5ce6694` di branch `feature/command-center-v1.1`.
+- **Artefak Lokal `unsigned`:**
+  - `Charisna-Smart-Bot-Setup.exe` (`127.041.939` B): `fd0be88a43a94d680bd4f1b095eefffa2721c89ceb8178f273974180ff8f6509`
+  - `Charisna-Smart-Bot-Portable.exe` (`114.482.082` B): `feb2921a87b4640818a93bfd8b02f4ddd06fdd2b8def84cfd1f49cc7b35e0e87`
+  - `win-unpacked\Charisna Smart Bot.exe` (`250.806.784` B): `2345273789671364395e398c7e7e09936bbf0b065ba2ce3b3d4729d57a0be14f`
+  - `win-unpacked\resources\app.asar` (`59.620.401` B): `a2b9c2a97caebfab3ee0650b1d0b40982b8bbb5830806934aeea597b496c0892`
+- **Prosedur Rollback Aman Skema 5 → Skema 4 (Terverifikasi di `scripts/verify-nsis-upgrade.mjs`):**
+  1. Ekspor JSON tugas (`/api/export?format=json`) & diagnostik tersanitasi (`/api/diagnostics/export`).
+  2. Hentikan worker secara tertib; karena database memakai mode WAL, jalankan `PRAGMA wal_checkpoint(TRUNCATE)` dan buat arsip penuh `recovery/preserved-schema-5.sqlite` via Online Backup API agar perubahan pasca-upgrade (tabel `automations`, `automation_runs`, `automation_run_links`, `template_meta`, `reminder_meta`, `notifications`, `metrics_history`, `trusted_sessions`, serta pembaruan tabel bersama) tetap aman untuk rekonsiliasi.
+  3. Hapus `charisna.sqlite-wal` / `-shm`, pulihkan snapshot pra-migrasi `recovery/before-schema-5-*.sqlite` (`user_version=4`), dan pasang kembali `rc.1-lid-fix-candidate`.
+- **Gerbang Wajib Sebelum Upgrade Produksi v1.1:** (1) gerbang v1.0 selesai, (2) rollback teruji (lulus), dan (3) selesainya soak 24 jam biner final `release/v1.1.0-final-candidate` (`Charisna Smart Bot v1.1 Final Soak 24h`, sedang berjalan di `%LOCALAPPDATA%\CharisnaSmartBot-Remote\v1.1-soak-20261212-221041`).
