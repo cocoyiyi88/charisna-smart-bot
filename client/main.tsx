@@ -1,4 +1,5 @@
 import { version } from '../package.json';
+import { nextWeeklyOccurrence, weekdayNames, weeklyHomestayTag, weeklySlot } from '../server/weekly-schedule.mjs';
 import React, { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import {
@@ -79,6 +80,8 @@ function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
   const [editing, setEditing] = useState<Reminder | null>(null);
+  const [weeklyDay, setWeeklyDay] = useState<number | null>(null);
+  const [reminderEditorKey, setReminderEditorKey] = useState(0);
   const [rememberDevice, setRememberDevice] = useState(true);
   const [durationDays, setDurationDays] = useState(90);
 
@@ -183,8 +186,10 @@ function App() {
     setError('');
   }
 
-  function openReminder(item: Reminder | null) {
+  function openReminder(item: Reminder | null, day?: number) {
     setEditing(item);
+    setReminderEditorKey(key => key + 1);
+    setWeeklyDay(item?.moduleTag === weeklyHomestayTag ? weeklySlot(item.next_at).day : day ?? null);
     dialog.current?.showModal();
   }
 
@@ -541,6 +546,8 @@ function App() {
               {page === 'Homestay' && (
                 <HomestayPage
                   groups={data.groups}
+                  reminders={data.reminders}
+                  openReminder={openReminder}
                   modules={data.homestay}
                   tasks={data.tasks}
                   holidays={data.holidays}
@@ -620,20 +627,38 @@ function App() {
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
 
       <dialog ref={dialog} aria-labelledby="reminder-title">
-        <h2 id="reminder-title">{editing ? 'Edit pengingat' : 'Tambah pengingat'}</h2>
-        <ReminderForm
-          key={editing?.id ?? 'new'}
-          editing={editing}
-          groups={activeGroups}
-          templates={data?.templates ?? []}
-          close={() => dialog.current?.close()}
-          done={async () => {
-            dialog.current?.close();
-            pushToast('success', 'Pengingat disimpan nonaktif.');
-            await refresh();
-            navigate('Kalender');
-          }}
-        />
+        <h2 id="reminder-title">{weeklyDay !== null
+          ? (editing ? 'Edit jadwal mingguan' : 'Tambah jadwal mingguan')
+          : (editing ? 'Edit pengingat' : 'Tambah pengingat')}</h2>
+        {weeklyDay !== null ? (
+          <WeeklyReminderForm
+            key={reminderEditorKey}
+            editing={editing}
+            initialDay={weeklyDay}
+            groups={activeGroups}
+            close={() => dialog.current?.close()}
+            done={async () => {
+              dialog.current?.close();
+              pushToast('success', 'Jadwal mingguan disimpan nonaktif.');
+              await refresh();
+              navigate('Homestay');
+            }}
+          />
+        ) : (
+          <ReminderForm
+            key={reminderEditorKey}
+            editing={editing}
+            groups={activeGroups}
+            templates={data?.templates ?? []}
+            close={() => dialog.current?.close()}
+            done={async () => {
+              dialog.current?.close();
+              pushToast('success', 'Pengingat disimpan nonaktif.');
+              await refresh();
+              navigate('Kalender');
+            }}
+          />
+        )}
       </dialog>
 
       <ToastStack items={toasts} dismiss={id => setToasts(prev => prev.filter(t => t.id !== id))} />
@@ -740,6 +765,66 @@ function StaffWorkspace({
         </div>
       </main>
     </div>
+  );
+}
+
+function WeeklyReminderForm({ editing, initialDay, groups, close, done }: {
+  editing: Reminder | null;
+  initialDay: number;
+  groups: { id: string; name: string }[];
+  close: () => void;
+  done: () => Promise<void>;
+}) {
+  const [day, setDay] = useState(initialDay);
+  const [time, setTime] = useState(editing ? weeklySlot(editing.next_at).time : '');
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const next = nextWeeklyOccurrence(day, time, Date.now());
+  const group = editing
+    ? (groups.find(item => item.id === editing.group_id)?.id ?? '')
+    : (groups.length === 1 ? groups[0].id : '');
+
+  return (
+    <form aria-labelledby="reminder-title" method="post" action="/api/reminder" onSubmit={async event => {
+      event.preventDefault();
+      const values = Object.fromEntries(new FormData(event.currentTarget));
+      setBusy(true);
+      setError('');
+      try {
+        await request('reminder', { ...values, moduleTag: weeklyHomestayTag, weeklyDay: day, id: editing?.id });
+        await done();
+      } catch (failure) {
+        setError((failure as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    }}>
+      {error && <p role="alert" className="alert">{error}</p>}
+      <label>Grup tujuan
+        <select name="group" defaultValue={group} required>
+          <option value="">Pilih grup aktif</option>
+          {groups.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
+        </select>
+      </label>
+      <div className="form-grid">
+        <label>Hari
+          <select name="weekday" value={day} onChange={event => setDay(Number(event.target.value))}>
+            {[1, 2, 3, 4, 5, 6, 0].map(value => <option key={value} value={value}>{weekdayNames[value]}</option>)}
+          </select>
+        </label>
+        <label>Jam kirim (WIB)
+          <input name="weeklyTime" type="time" required value={time} onChange={event => setTime(event.target.value)} />
+        </label>
+      </div>
+      <label>Isi pesan
+        <textarea name="message" defaultValue={editing?.message} required maxLength={4000} rows={4} />
+      </label>
+      {next !== null && <p className="notice">Jika diaktifkan sekarang, kirim {wibDateTime.format(next)} WIB.</p>}
+      <div className="row-actions">
+        <button type="button" onClick={close}>Batal</button>
+        <button type="submit" className="primary" disabled={busy}>Simpan nonaktif</button>
+      </div>
+    </form>
   );
 }
 

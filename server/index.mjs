@@ -17,6 +17,7 @@ import { SCHEMA_VERSION } from './store.mjs';
 import { prepareDatabase } from './data-recovery.mjs';
 import settings from './runtime.cjs';
 import { fillQueue, deliver } from './scheduler.mjs';
+import { advanceWeeklyOccurrence, nextWeeklyOccurrence, weekdayNames, weeklyHomestayTag } from './weekly-schedule.mjs';
 import { createWhatsApp } from './whatsapp.mjs';
 import { acceptWhatsAppPhoto } from './whatsapp-photos.mjs';
 import { groupsFor, permits, saveAdminGrants, staffAccess } from './permissions.mjs';
@@ -119,11 +120,15 @@ function taskPhotos(groups=null) {
     ORDER BY p.id DESC`).all(selection,selection);
 }
 function changeReminderStatus(body,actor) {
-  const item=db.prepare('SELECT r.*,g.active AS allowed FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.id=?').get(Number(body.id));
+  const item=db.prepare(`SELECT r.*,g.active AS allowed,m.module_tag FROM reminders r
+    JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_meta m ON m.reminder_id=r.id WHERE r.id=?`).get(Number(body.id));
   if (!item || !permits(actor,item.group_id,'reminders.write')) fail(404,'Pengingat tidak ditemukan.');
   if (typeof body.active!=='boolean') fail(400,'Status pengingat tidak valid.');
-  if (body.active && (!item.allowed || item.next_at<=Date.now())) fail(400,'Pastikan grup aktif dan jadwal masih mendatang.');
-  db.prepare('UPDATE reminders SET active=? WHERE id=?').run(Number(body.active),item.id);
+  const now=Date.now();
+  const next=body.active && item.module_tag===weeklyHomestayTag && !item.active
+    ? advanceWeeklyOccurrence(item.next_at,now) : item.next_at;
+  if (body.active && (!item.allowed || (next<=now && (item.module_tag!==weeklyHomestayTag || !item.active)))) fail(400,'Pastikan grup aktif dan jadwal masih mendatang.');
+  db.prepare('UPDATE reminders SET active=?,next_at=? WHERE id=?').run(Number(body.active),next,item.id);
   if (!body.active) db.prepare("UPDATE queue SET status='cancelled' WHERE reminder_id=? AND status='waiting'").run(item.id);
   audit(body.active?'Pengingat diaktifkan':'Pengingat dinonaktifkan',item.title);
 }
@@ -356,12 +361,20 @@ async function api(req,res,path,local,url) {
       break;
     case '/api/reminder': {
       const group=clean(body.group,128);
-      const title=clean(body.title,120);
+      const moduleTag = typeof body.moduleTag === 'string' && body.moduleTag.trim() ? body.moduleTag.trim().slice(0, 40) : 'umum';
+      const weekly=moduleTag===weeklyHomestayTag;
+      if (body.id != null) {
+        const meta=db.prepare('SELECT module_tag FROM reminder_meta WHERE reminder_id=?').get(Number(body.id));
+        if ((meta?.module_tag===weeklyHomestayTag)!==weekly) fail(400,'Gunakan editor jadwal yang sesuai.');
+      }
       const message=clean(body.message,4000);
       if (!db.prepare('SELECT active FROM groups WHERE id=?').get(group)?.active) fail(400,'Pilih grup aktif.');
-      const next=Number(body.next);
-      const days=Number(body.days);
-      if (!Number.isSafeInteger(next) || next<=Date.now() || ![0,1,7,30].includes(days)) fail(400,'Pilih waktu mendatang dan pengulangan yang tersedia.');
+      const now=Date.now();
+      const next=weekly ? nextWeeklyOccurrence(body.weeklyDay,body.weeklyTime,now) : Number(body.next);
+      const days=weekly ? 7 : Number(body.days);
+      if (!Number.isSafeInteger(next) || next<=now || ![0,1,7,30].includes(days)) fail(400,'Pilih hari dan jam WIB atau waktu mendatang yang valid.');
+      if (weekly && (body.dynamic===true || body.attachment || body.skipDates?.length)) fail(400,'Jadwal mingguan Homestay menerima pesan teks.');
+      const title=weekly ? `Homestay ${weekdayNames[body.weeklyDay]} ${body.weeklyTime} WIB` : clean(body.title,120);
       if (body.dynamic===true && invalidTokens(message).length) fail(400,'Pesan memuat variabel yang tidak didukung.');
       let reminderId=Number(body.id);
       db.exec('BEGIN IMMEDIATE');
@@ -375,7 +388,6 @@ async function api(req,res,path,local,url) {
       if (body.dynamic===true) db.prepare('INSERT OR IGNORE INTO dynamic_reminders VALUES (?)').run(reminderId);
       else db.prepare('DELETE FROM dynamic_reminders WHERE reminder_id=?').run(reminderId);
       const skipList = Array.isArray(body.skipDates) ? body.skipDates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d))).slice(0, 60) : [];
-      const moduleTag = typeof body.moduleTag === 'string' && body.moduleTag.trim() ? body.moduleTag.trim().slice(0, 40) : 'umum';
       db.prepare('INSERT INTO reminder_meta(reminder_id,skip_dates,module_tag) VALUES (?,?,?) ON CONFLICT(reminder_id) DO UPDATE SET skip_dates=excluded.skip_dates, module_tag=excluded.module_tag')
         .run(reminderId, JSON.stringify(skipList), moduleTag);
       if (body.attachment && typeof body.attachment==='object') saveAttachment(db,reminderId,body.attachment);
@@ -390,14 +402,16 @@ async function api(req,res,path,local,url) {
       if (!source) fail(404,'Pengingat tidak ditemukan.');
       db.exec('BEGIN IMMEDIATE');
       try {
-        const nextAt=Math.max(source.next_at, Date.now()+3600000);
+        const meta=db.prepare('SELECT skip_dates,module_tag FROM reminder_meta WHERE reminder_id=?').get(source.id);
+        const now=Date.now();
+        const nextAt=meta?.module_tag===weeklyHomestayTag
+          ? advanceWeeklyOccurrence(source.next_at,now) : Math.max(source.next_at,now+3600000);
         const copyTitle=(source.title+' (Salinan)').slice(0,120);
         const newId=Number(db.prepare('INSERT INTO reminders(title,group_id,message,next_at,repeat_days,active) VALUES (?,?,?,?,?,0)')
           .run(copyTitle,source.group_id,source.message,nextAt,source.repeat_days).lastInsertRowid);
         if (db.prepare('SELECT 1 FROM dynamic_reminders WHERE reminder_id=?').get(source.id)) {
           db.prepare('INSERT OR IGNORE INTO dynamic_reminders VALUES (?)').run(newId);
         }
-        const meta=db.prepare('SELECT skip_dates,module_tag FROM reminder_meta WHERE reminder_id=?').get(source.id);
         if (meta) db.prepare('INSERT OR IGNORE INTO reminder_meta VALUES (?,?,?)').run(newId,meta.skip_dates,meta.module_tag);
         const att=db.prepare('SELECT mime,name,content FROM reminder_attachments WHERE reminder_id=?').get(source.id);
         if (att) db.prepare('INSERT INTO reminder_attachments VALUES (?,?,?,?)').run(newId,att.mime,att.name,att.content);

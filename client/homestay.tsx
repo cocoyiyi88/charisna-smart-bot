@@ -1,5 +1,8 @@
 import React, { useState } from 'react';
 import { Download } from 'lucide-react';
+import { advanceWeeklyOccurrence, weekdayNames, weeklyHomestayTag, weeklySlot } from '../server/weekly-schedule.mjs';
+import { wibDateTime } from './api';
+import type { Reminder } from './types';
 import { TaskPhotos, type Photo, type Task } from './task-photos';
 
 type Group = { id: string; name: string; active: number };
@@ -8,6 +11,8 @@ type Module = { group_id: string; name: string; paused: number; members?: Member
 type Holiday = { group_id: string; day: string };
 type Props = {
   groups: Group[];
+  reminders: Reminder[];
+  openReminder: (item: Reminder | null, day?: number) => void;
   modules: Module[];
   tasks: Task[];
   holidays: Holiday[];
@@ -22,7 +27,7 @@ function formatJid(sender: string) {
   return match ? '+' + match[1] + ' (' + sender.trim() + ')' : sender;
 }
 
-export function Homestay({ groups, modules, tasks, holidays, photos, upload, busy, mutate }: Props) {
+export function Homestay({ groups, reminders, openReminder, modules, tasks, holidays, photos, upload, busy, mutate }: Props) {
   const [filter, setFilter] = useState('');
   const [group, setGroup] = useState('');
   const [owner, setOwner] = useState('');
@@ -70,6 +75,8 @@ export function Homestay({ groups, modules, tasks, holidays, photos, upload, bus
           <div className="kpi-sub">JPEG/PNG maks 2 MiB · maks 5 foto/tugas</div>
         </div>
       </section>
+
+      <WeeklyMessages reminders={reminders} groups={groups} busy={busy} openReminder={openReminder} mutate={mutate} />
 
       <div className="overview">
         <section className="panel">
@@ -217,5 +224,69 @@ export function Homestay({ groups, modules, tasks, holidays, photos, upload, bus
         </section>
       </div>
     </>
+  );
+}
+
+function WeeklyMessages({ reminders, groups, busy, openReminder, mutate }: Pick<Props, 'reminders' | 'groups' | 'busy' | 'openReminder' | 'mutate'>) {
+  const activeGroups = new Set(groups.filter(group => group.active).map(group => group.id));
+  const entries = reminders
+    .filter(item => item.moduleTag === weeklyHomestayTag)
+    .map(item => ({ item, slot: weeklySlot(item.next_at) }))
+    .sort((left, right) => left.slot.time.localeCompare(right.slot.time));
+  const now = Date.now();
+
+  return (
+    <section className="panel" aria-labelledby="weekly-messages">
+      <h2 id="weekly-messages">Jadwal pesan mingguan</h2>
+      <p className="sub">Jadwal tambahan berulang tiap minggu. Simpan nonaktif, lalu pilih Aktifkan saat siap.</p>
+      {!activeGroups.size && <p className="sub">Aktifkan grup tujuan untuk menambah jadwal.</p>}
+      {[1, 2, 3, 4, 5, 6, 0].map(day => {
+        const entriesForDay = entries.filter(entry => entry.slot.day === day);
+        return (
+          <section key={day} className="weekly-day" aria-labelledby={`weekly-day-${day}`}>
+            <div className="section-head">
+              <h3 id={`weekly-day-${day}`}>{weekdayNames[day]}</h3>
+              <button type="button" disabled={busy || !activeGroups.size} aria-label={`Tambah jadwal ${weekdayNames[day]}`}
+                onClick={() => openReminder(null, day)}>
+                Tambah jadwal
+              </button>
+            </div>
+            {entriesForDay.length ? (
+              <ul className="rows">
+                {entriesForDay.map(({ item, slot }) => {
+                  const groupActive = activeGroups.has(item.group_id);
+                  const next = item.active ? item.next_at : advanceWeeklyOccurrence(item.next_at, now);
+                  return (
+                    <li key={item.id}>
+                      <div className="weekly-message">
+                        <strong>{slot.time} WIB · {item.group_name}</strong>
+                        <span className={`status ${item.active && groupActive ? 'good' : 'warn'}`}>
+                          {item.active ? (groupActive ? 'Aktif' : 'Grup nonaktif') : 'Nonaktif'}
+                        </span>
+                        <p className="preview">{item.message}</p>
+                        <p className="sub">
+                          {item.active ? 'Jadwal berikutnya' : 'Jika diaktifkan, kirim'} {wibDateTime.format(next)} WIB
+                        </p>
+                      </div>
+                      <div className="row-actions">
+                        <button type="button" disabled={busy || !activeGroups.size} onClick={() => openReminder(item)}>Edit</button>
+                        <button
+                          type="button"
+                          disabled={busy || (!item.active && !groupActive)}
+                          onClick={() => void mutate('reminder/status', { id: item.id, active: !item.active },
+                            item.active ? 'Jadwal dijeda.' : 'Jadwal diaktifkan.')}
+                        >
+                          {item.active ? 'Jeda' : 'Aktifkan'}
+                        </button>
+                      </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : <p className="sub">Belum ada jadwal tambahan.</p>}
+          </section>
+        );
+      })}
+    </section>
   );
 }

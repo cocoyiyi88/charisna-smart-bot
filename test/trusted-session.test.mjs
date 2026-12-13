@@ -298,6 +298,7 @@ test('two-tab concurrent 24h rotation, remote bridge Secure cookies & route guar
     // Age session past 24h to trigger sliding rotation across TWO concurrent tabs
     const db = new DatabaseSync(join(dir, 'charisna.sqlite'));
     try {
+      db.exec('PRAGMA busy_timeout=5000');
       db.prepare('UPDATE trusted_sessions SET last_seen=?').run(Date.now() - 25 * 3600_000);
     } finally {
       db.close();
@@ -321,6 +322,7 @@ test('two-tab concurrent 24h rotation, remote bridge Secure cookies & route guar
     assert.equal((await fetch(localOrigin + '/api/dashboard', { headers: { cookie: remoteCookie } })).status, 200);
     const dbExpireGrace = new DatabaseSync(join(dir, 'charisna.sqlite'));
     try {
+      dbExpireGrace.exec('PRAGMA busy_timeout=5000');
       dbExpireGrace.prepare('UPDATE trusted_sessions SET prev_valid_until=?').run(Date.now() - 1000);
     } finally {
       dbExpireGrace.close();

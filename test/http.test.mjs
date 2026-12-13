@@ -75,6 +75,46 @@ test('loopback setup, session, guarded API, and backup', async () => {
     const withTemplate=await (await call('dashboard',undefined,cookie)).json();
     assert.equal(withTemplate.templates.length,1);
     assert.equal(withTemplate.reminders[0].dynamic,1);
+    const weekly={group:settings.group,moduleTag:'homestay-weekly',weeklyDay:1,weeklyTime:'07:00',message:'Checklist pagi\nKos depan'};
+    const weeklyReminders=async () => (await (await call('dashboard',undefined,cookie)).json()).reminders
+      .filter(item=>item.moduleTag==='homestay-weekly');
+    assert.equal((await call('reminder',weekly)).status,401);
+    assert.equal((await call('reminder',{...weekly,group:'uji-mock@g.us'},cookie)).status,400);
+    assert.equal((await call('reminder',{...weekly,weeklyTime:'24:00'},cookie)).status,400);
+    assert.equal((await call('reminder',{...weekly,dynamic:true},cookie)).status,400);
+    assert.equal((await call('reminder',{...weekly,active:true},cookie)).status,200);
+    assert.equal((await call('reminder',{...weekly,weeklyTime:'15:00',message:'Periksa sore'},cookie)).status,200);
+    const [morning,afternoon]=(await weeklyReminders()).sort((a,b)=>a.title.localeCompare(b.title));
+    assert.equal(morning.message,weekly.message);
+    for (const [item,time] of [[morning,'07:00'],[afternoon,'15:00']]) {
+      const local=new Date(item.next_at+25_200_000);
+      assert.equal(local.getUTCDay(),1);
+      assert.equal(local.toISOString().slice(11,16),time);
+      assert.ok(item.next_at>Date.now());
+      assert.equal(item.repeat_days,7);
+      assert.equal(item.active,0);
+      assert.equal(item.group_id,settings.group);
+    }
+    assert.equal((await call('reminder',{...reminder,id:morning.id},cookie)).status,400);
+    assert.equal((await call('reminder',{...weekly,id:withTemplate.reminders[0].id},cookie)).status,400);
+    const activate=active=>call('reminder/status',{id:morning.id,active},cookie);
+    assert.equal((await activate(true)).status,200);
+    assert.equal((await weeklyReminders()).find(item=>item.id===morning.id).active,1);
+    assert.equal((await activate(false)).status,200);
+    assert.equal((await weeklyReminders()).find(item=>item.id===morning.id).active,0);
+    assert.equal((await call('reminder',{...weekly,id:morning.id,weeklyDay:0,weeklyTime:'08:30'},cookie)).status,200);
+    const edited=(await weeklyReminders()).find(item=>item.id===morning.id);
+    assert.equal(edited.active,0);
+    const stale=new DatabaseSync(join(dir,'charisna.sqlite'));
+    try {stale.prepare('UPDATE reminders SET next_at=? WHERE id=?').run(edited.next_at-14*86_400_000,morning.id);}
+    finally {stale.close();}
+    assert.equal((await activate(true)).status,200);
+    assert.equal((await weeklyReminders()).find(item=>item.id===morning.id).next_at,edited.next_at);
+    assert.equal((await activate(false)).status,200);
+    const afterWeekly=await (await call('dashboard',undefined,cookie)).json();
+    assert.deepEqual(afterWeekly.reminders.find(item=>item.id===withTemplate.reminders[0].id),withTemplate.reminders[0]);
+    assert.equal(afterWeekly.diagnostics.providerSendCalls,0);
+
     assert.equal((await call('export?format=csv')).status,401);
     assert.match(await (await call('export?format=csv',undefined,cookie)).text(),/Tanggal WIB/);
     assert.equal(typeof (await (await call('health')).json()).heartbeat,'number');
@@ -86,7 +126,7 @@ test('loopback setup, session, guarded API, and backup', async () => {
     const recovered=await (await call('dashboard',undefined,cookie)).json();
     assert.equal(recovered.groups.find(group=>group.id===settings.group).active,1);
     assert.equal(recovered.homestay[0].paused,1);
-    assert.equal(recovered.reminders[0].active,0);
+    assert.equal(recovered.reminders.find(item=>item.id===withTemplate.reminders[0].id).active,0);
     assert.equal((await call('homestay/status',{group:settings.group,paused:false},cookie)).status,200);
     assert.equal((await (await call('dashboard',undefined,cookie)).json()).homestay[0].paused,0);
     const backupNames=(await readdir(join(dir,'backups'))).filter(name=>name.endsWith('.sqlite')).sort();

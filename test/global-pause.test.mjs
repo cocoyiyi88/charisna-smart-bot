@@ -12,10 +12,10 @@ test('global pause stops regular queue, Homestay queue, overdue bursts, and What
   const db = openStore(':memory:');
   const waDir = await mkdtemp(join(tmpdir(), 'charisna-wa-pause-'));
   try {
-    const now = Date.parse('2026-12-12T10:00:00+07:00'); // 10:00 WIB Saturday (non-cleaning day for auto, manual queue fine)
+    const now = Date.now();
     db.exec("INSERT INTO groups VALUES ('khusus@g.us', 'Khusus', 1)");
     planHomestay(db, 'khusus@g.us', '628111111111@s.whatsapp.net', ['628222222222@s.whatsapp.net']);
-    const todayWib = '2026-12-12';
+    const todayWib = new Date(now + 25_200_000).toISOString().slice(0,10);
     db.prepare("INSERT INTO homestay_tasks(group_id,day,title,checklist,status) VALUES (?,?,?,'[\"Cek\"]','menunggu')")
       .run('khusus@g.us', todayWib, 'Kos Uji');
 
