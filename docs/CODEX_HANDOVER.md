@@ -1,5 +1,30 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Jadwal pesan mingguan Homestay — 13 Desember 2026 WIB
+
+**A. Identitas.** Charisna Smart Bot v1.1.0. Checkout fitur terisolasi pada `feature/homestay-weekly-schedule`; baseline `d2c3902b553d61e335d7086eefffc734c1c1e594`, commit aplikasi kandidat `850b1dd799738d3eb5d1e3774c4424c9cf087f3d`. Branch fitur lokal. Remote publik `cocoyiyi88/charisna-smart-bot`. Produksi memakai paket v1.1.0 yang sudah terpasang dari freeze `533504e`, dengan hash terpasang yang cocok dengan bukti sebelumnya.
+
+**B. Pekerjaan.** Patch Shion dan berkas `APLIKASI_MASTER_INSTRUCTIONS.md` tidak ditemukan di checkout maupun lokasi lampiran yang diperiksa. Implementasi mengikuti AGENTS.md dan handover yang tersedia. Homestay memiliki tujuh bagian, pilihan grup aktif, jam WIB, isi multiline, banyak jadwal per hari, pratinjau waktu, Edit, Aktifkan, dan Jeda. Formulir memakai dialog pengingat yang sudah ada dan direset saat dibuka kembali agar isi antarjadwal tidak terbawa. API memakai penanda metadata, recurrence tujuh hari, dan jalur scheduler/antrean biasa. Waktu yang sudah lewat maju ke pekan berikutnya. Tidak ada draf produksi yang dibuat.
+
+**C. Data dan keamanan.** Tidak ada migrasi, skema tetap 5. Draf dan hasil edit selalu disimpan nonaktif. Pengiriman mengikuti grup aktif, kewenangan pengingat, dan jeda global yang sudah ada. Checklist bawaan, lampiran pengingat lama dan perilaku !selesai tetap mengikuti mekanisme yang ada. Uji memakai profil terisolasi. Pemeriksaan produksi read-only sebelum pemasangan mencatat SQLite skema 5, integritas baik, nol pelanggaran FK, satu akun Owner, satu grup aktif, nol jadwal baru, berkas sesi tersedia, satu listener produksi dan HTTPS 200 dari laptop. Backup pra-pasang aktual baru dibuat setelah gerbang produksi lulus.
+
+**D. Verifikasi.** Lint, typecheck, build, dan 44/44 unit/regresi lulus. Playwright mock lulus pada 360, 768, dan 1.440 piksel untuk tujuh hari, dua jadwal sehari, multiline, edit, aktivasi, jeda, dan nol panggilan kirim. Smoke HTTP Electron terkemas lulus 1/1. Smoke watchdog 80,005 detik lulus 26/26 setelah satu restart terencana, dengan enam pesan mock serta nol missed, duplikasi, atau salah sasaran. Rehearsal installer memakai payload aktual, upgrade dan rollback pada database uji skema 5 lulus, termasuk login lama, grup, pengingat, tugas, data sesi fixture, serta draf baru tetap nonaktif. Audit dependensi produksi melaporkan nol temuan saat uji.
+
+**E. Deployment.** Kandidat Windows x64 dibuat dengan `--publish never` pada `release/homestay-weekly-verified`. Setup SHA-256 `81808bf9c4ea1a22eb8d6a330165a18d6c04c3d1d072441bb7df04b03facef65`, Portable `57e85b0da0318345e43230f64e8cb4b34004c61ae83a1a0273d23bc5ca00d4d4`, EXE `1b810c36b0e1734be2cb5f335a23097b3697a0ea08bf3aea59e667b7bac73ae5`, app.asar `fa96aec0ce21ed41bc69e8fe68cbd10767697e1ef84a5e493551159cbaa7371e`. Manifest dan payload keduanya cocok. Setup dan portable unsigned. Produksi tetap pada paket terpasang dan Windows tidak direboot. Soak 24 jam paket sebelumnya berjalan dengan target selesai sekitar 22.11 WIB. Checkpoint pukul 15.23 WIB menunjukkan 1.031 sampel valid dari 1.032 rekaman dan satu sampel gagal pada tick 1.014 dan PID worker berganti 11032 → 21396 di tick 1.015. Runner mensyaratkan nol sampel gagal. Installer rollback paket aktif tersedia dan hash cocok, serta sudah dipakai dalam rehearsal payload. RC.1 dan Stable tetap HOLD.
+
+**F. Status.** Implementasi dan regresi terisolasi PASS. Pemasangan produksi dan verifikasi PC pusat pasca-pasang BLOCKED sampai hasil soak akhir direkonsiliasi dan gerbang ditutup. Infinix PASS berdasar Owner dan Huawei PENDING.
+
+**G. Anomali.** Tidak ada event Application/System yang cocok pada jendela PID soak 15.05–15.08 WIB. Penyebab pergantian PID kedua belum terverifikasi. Worker pengganti terlihat sebagai anak watchdog yang sama. Fixture regresi lama diperbaiki agar uji jeda global mengikuti tanggal WIB pengujian dan penulisan langsung pada SQLite pengujian menunggu lock singkat.
+
+**H. Langkah berikutnya.** P0 audit ringkasan dan tick mentah soak sebelumnya serta korelasikan pergantian PID. P1 setelah gerbang lulus, lakukan backup online produksi terverifikasi, cek rollback, pasang kandidat yang checksum-nya cocok, dan periksa worker tunggal, profil/sesi/data, serta UI HTTPS dari PC pusat tanpa mengisi jadwal produksi. P2 Owner memilih grup, jam, dan isi dari dashboard.
+
+**I. Fokus review PC.** Periksa identitas build, perhitungan WIB, isolasi sasaran, validasi grup, dan kesesuaian backup/rollback skema 5. Nilai satu sampel gagal pada soak sebelumnya dengan aturan kelulusan runner.
+
+**J. Prompt Shion/Codex PC.**
+
+> Review jadwal mingguan Homestay pada aplikasi commit 850b1dd799738d3eb5d1e3774c4424c9cf087f3d dari d2c3902. Gunakan patch yang dikirim Owner. Periksa WIB, opt-in aktivasi, beberapa slot per hari, izin, persistensi, deduplikasi, bukti paket dan rollback. Rekonsiliasi summary soak 24 jam paket sebelumnya, khususnya tick 1014 unavailable dan perubahan PID tick 1015, sebelum mengizinkan upgrade lokal. Biarkan jadwal produksi nonaktif dan pertahankan HOLD RC.1/Stable. Pengujian memakai mock.
+
+
 ## Validasi Live WhatsApp Phase 9A (Terkonfirmasi Owner) & Checkpoint Soak 16,6 Jam (13 Desember 2026, 14.50 WIB)
 
 **A. Identitas proyek.** Charisna Smart Bot `1.1.0` (`v1.1.0-final-candidate`, *unsigned*), `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `feature/command-center-v1.1`, **Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`** (`server/`, `client/`, `desktop/`, `package.json`, `electron-builder.yml` 0-diff). Produksi lokal terpasang di `%LOCALAPPDATA%\Programs\charisna-smart-bot` telah diperbarui Owner memakai biner final (`EXE` `2345273789671364395e398c7e7e09936bbf0b065ba2ce3b3d4729d57a0be14f`, `app.asar` `a2b9c2a97caebfab3ee0650b1d0b40982b8bbb5830806934aeea597b496c0892`) dan bermigrasi aman ke SQLite Skema `5`.
