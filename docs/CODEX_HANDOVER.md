@@ -1,5 +1,44 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Validasi Live WhatsApp Phase 9A (Terkonfirmasi Owner) & Checkpoint Soak 16,6 Jam (13 Desember 2026, 14.50 WIB)
+
+**A. Identitas proyek.** Charisna Smart Bot `1.1.0` (`v1.1.0-final-candidate`, *unsigned*), `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `feature/command-center-v1.1`, **Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`** (`server/`, `client/`, `desktop/`, `package.json`, `electron-builder.yml` 0-diff). Produksi lokal terpasang di `%LOCALAPPDATA%\Programs\charisna-smart-bot` telah diperbarui Owner memakai biner final (`EXE` `2345273789671364395e398c7e7e09936bbf0b065ba2ce3b3d4729d57a0be14f`, `app.asar` `a2b9c2a97caebfab3ee0650b1d0b40982b8bbb5830806934aeea597b496c0892`) dan bermigrasi aman ke SQLite Skema `5`.
+
+**B. Pekerjaan.**
+- **Sinkronisasi Tailscale Bridge v1.1 (`PASS`):** Memperbarui `C:\Users\ZENN Laptop\AppData\Local\CharisnaSmartBot-Remote\tailscale-bridge.mjs` dari `scripts/tailscale-bridge.mjs` (SHA-256 `9b3e65b9766b8a955c627b1b3e0427d0886f37c1a599f1f985c170f3a7f027f9`, backup lama `.v1.0.bak.mjs`), me-restart hanya task `Charisna Smart Bot Tailscale Bridge` (`PID 18196`, listener `127.0.0.1:4319`), dan memverifikasi `https://csb-server.tail139a83.ts.net/api/session` = `200`, remote `/api/health` = `403`, Hermes (`9119`) = `302`.
+- **Validasi WhatsApp Live Phase 9A di Grup Tunggal Aktif `Khusus` (`PASS` Terkonfirmasi Penerima):**
+  - Owner login di dashboard `http://127.0.0.1:4317` (*Ingat perangkat ini* 90 hari, 2 trusted session aktif tercatat) dan mengirim perintah uji dari WhatsApp di grup `Khusus` (`homestay_commands`: `4 → 5`, balasan masuk, `providerSendCalls: 0 → 1`).
+  - Rangkaian 4 pengiriman outbound terkontrol via dashboard ke `Khusus` sukses berurutan (`providerSendCalls: 1 → 5`, seluruhnya berstatus SQLite `queue = 'sent'`, `0` waiting/sending/uncertain/missed/duplicate, `0` pengiriman ke grup lain):
+    1. `[UJI-9A-1]` Pengingat teks & variabel dinamis WIB (`queue #1`, `sendCalls: 1 → 2`).
+    2. `[UJI-9A-2]` Lampiran foto PNG tervalidasi `uji-foto-charisna.png` (`178` B, `image/png`, `queue #2`, `sendCalls: 2 → 3`).
+    3. `[UJI-9A-3]` Lampiran dokumen PDF tervalidasi `uji-dokumen-charisna.pdf` (`623` B, `application/pdf`, `queue #3`, `sendCalls: 3 → 4`).
+    4. `[UJI-9A-4]` Uji tahan *global pause* → live WhatsApp reconnect (`reconnectCount: 0 → 2` sementara `globalPause=true` dan `sendCalls` tetap `4`) → resume → terkirim tepat 1× tanpa duplikasi (`queue #4`, `sendCalls: 4 → 5`, `global_pause='0'`).
+  - Owner mengonfirmasi langsung di perangkat penerima bahwa **semua balasan perintah dan keempat pesan uji masuk utuh di grup `Khusus`**.
+  - `activeReminders` kembali `0` setelah seluruh uji selesai.
+
+**C. Data, keamanan, dan backup.**
+- Backup pra-migrasi otomatis v1.0 → v1.1: `recovery/before-schema-5-1797145804756.sqlite`.
+- Backup pra-uji Phase 9A (Skema `5`): `release/pre-live-backup-local/charisna-live-v1.1-preflight-20261213-142000.sqlite` (SHA-256 `a8f55a956070fb6bb0882070b3ada7a4e7fa14d48c0d336b494acaad6871565e`).
+- Backup pasca-Phase 9A (Skema `5`, Online Backup API): `release/pre-live-backup-local/charisna-post-phase9a-20261213.sqlite` (SHA-256 `ade5b20f21f2dcc825d8d8b7f9c8a9c9983571ed201b378f5d1c49c5c7a5b368`, `integrity: ok`, `fkViolations: 0`, `sentCount: 4/4`, `activeReminders: 0`, `homestayCommands: 5`, `globalPause: 0`).
+- Verifikasi konfigurasi startup & jaringan: `HKCU\...\Run` memuat `Charisna Smart Bot.exe --startup-minimized`, layanan `Tailscale` berstatus `Running` (`StartType: Automatic`). Tidak ada secret, kata sandi, JID, atau DB produksi yang diunggah ke GitHub.
+
+**D. Checkpoint Soak 24 Jam v1.1 (`RUNNING` — 997 / 1.441 Sampel).**
+- Task `Charisna Smart Bot v1.1 Final Soak 24h` (`%LOCALAPPDATA%\CharisnaSmartBot-Remote\v1.1-soak-20261212-221041`, port `56911`) berjalan sehat selama ~16,6 jam nonstop: `997` sampel (`tick 0..996`), `unavailableCount: 0`, `stderr.log: 0 B`, `crossedMidnightWib: true` (`2026-12-12 → 2026-12-13`, aturan `00:05` WIB & berulang 15 menit aktif `automationRuns: { provider_called: 68 }`), `sent: 101` (`providerSendCalls: 100` pada `PID 11032` + `1` pra-restart `PID 2000`), `missed: 0`, `duplicateOccurrences: 0`, `uncertain: 0`, `wrongTargetCount: 0`, `rss` terakhir `18,37 MiB`, `cpu: 0%`. Target selesai penuh **22.10.43 WIB** malam ini.
+
+**E. Deployment dan rilis.** Produksi menjalankan biner final `v1.1.0-final-candidate` secara stabil dengan hanya grup `Khusus` aktif. Tag rilis tetap menunggu penutupan soak 24 jam malam ini (~22.11 WIB) dan Phase 9B Reboot Windows terencana.
+
+**F. Status proyek.** **PASS** untuk Phase 9A Validasi WhatsApp Live (teks, WIB dinamis, PNG, PDF, perintah masuk, global pause + reconnect + deduplikasi, konfirmasi penerima, SQLite Skema 5 `ok`, Tailscale Bridge v1.1). **IN PROGRESS (ON TRACK)** untuk penyelesaian akhir soak 24 jam (~22.11 WIB). **PENDING SCHEDULE** untuk Phase 9B Reboot Windows (setelah 22.12 WIB agar tidak memutus soak) dan uji checklist Homestay harian (`!tugas`/`!foto`/`!selesai`) pada hari kerja aktif (Senin/Selasa/Kamis/Jumat WIB).
+
+**G. Anomali dan batas bukti.** Hari ini (Minggu 13 Desember 2026) adalah hari libur jadwal Homestay (*Senin/Kamis Kos Depan, Selasa/Jumat Kos Belakang; Rabu/Sabtu/Minggu Libur*), sehingga `!tugas`/`!selesai`/`!foto` belum diuji ulang pada hari kerja agar tidak mengubah jadwal produksi Owner. Status paket tetap `unsigned`.
+
+**H. Langkah berikutnya.** P0 Pukul **22.12 WIB** malam ini: verifikasi `summary.json` soak 24 jam v1.1 (`1.441/1.441` sampel). P1 Lakukan **Phase 9B Reboot Windows Terencana** (koordinasi logon Owner) untuk verifikasi auto-start `--startup-minimized`, pemulihan sesi WhatsApp tanpa kirim ulang, Tailscale HTTPS, dan Passwordless Reopen pasca-reboot. P2 Uji akses Infinix/PC via HTTPS (`tailscale-bridge.mjs` v1.1) dan checklist Homestay pada hari kerja WIB. P3 Audit independen Shion/Codex PC dan publikasi rilis sesuai gerbang.
+
+**I. Fokus review PC.** Verifikasi rekonsiliasi 1:1 Phase 9A (`providerSendCalls 0→5`, `queue 4 sent`, `homestay_commands 5`, `global_pause=0`), sinkronisasi `tailscale-bridge.mjs`, keutuhan freeze commit `533504e`, dan checkpoint soak `997/1.441` menjelang penutupan pukul 22.11 WIB.
+
+**J. Prompt untuk Shion/Codex PC.**
+
+> Review tindak lanjut Phase 9A & checkpoint soak 24 jam Charisna Smart Bot v1.1 (`feature/command-center-v1.1`, Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`) pada https://github.com/cocoyiyi88/charisna-smart-bot. Audit bukti baru di `docs/CODEX_HANDOVER.md`, `docs/hasil-uji.md`, `docs/rc-verification.md`, dan `PROJECT_STATUS.md`: (1) freeze check `git diff --exit-code 533504e -- server/ desktop/ client/ package.json package-lock.json electron-builder.yml` = 0; (2) sinkronisasi `tailscale-bridge.mjs` ke v1.1 (`9b3e65b9...`, `HTTPS 200`, remote `/api/health 403`); (3) Phase 9A Live WhatsApp Validation pada grup tunggal aktif `Khusus` (`PID 2872`, `homestay_commands 4→5`, `providerSendCalls 0→5`, `queue 4 sent` untuk `[UJI-9A-1..4]` meliputi teks WIB, PNG `178 B`, PDF `623 B`, serta tahan *global pause* + live reconnect `0→2` + resume 1× tanpa duplikasi, terkonfirmasi langsung oleh Owner pada grup `Khusus`), plus backup terverifikasi `a8f55a95...` & `ade5b20f...` (`schema=5, integrity=ok, fk=0`); dan (4) checkpoint soak 24 jam di `%LOCALAPPDATA%\CharisnaSmartBot-Remote\v1.1-soak-20261212-221041` (`997/1.441` sampel, lintasan tengah malam WIB LULUS, `0` missed/duplikat/salah sasaran, target selesai ~22.11 WIB). Tahan Phase 9B reboot sampai soak 24 jam selesai penuh malam ini.
+
 ## Tindak Lanjut Review Independen v1.1 — PASS Temuan 1–4 & Soak 24 Jam Berjalan (12 Desember 2026, 22.15 WIB)
 
 **A. Identitas proyek.** Charisna Smart Bot `1.1.0` (Command Center Edition), `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `feature/command-center-v1.1` (baseline review `ad701e1faed522ff16c183b6e285227d15a3f2f6`, **Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`**). Catatan kontinuitas: berkas `APLIKASI_MASTER_INSTRUCTIONS.md` tidak ada di root repo (`AGENTS.md` digunakan bersama `docs/CODEX_HANDOVER.md`, `docs/hasil-uji.md`, `docs/rc-verification.md`, dan `PROJECT_STATUS.md`). Produksi live v1.0 (`develop` `d927547`, Worker PID `11016`, `%LOCALAPPDATA%\CharisnaSmartBot`) tetap utuh tidak tersentuh.
