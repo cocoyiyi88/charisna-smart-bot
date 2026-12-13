@@ -1,5 +1,46 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Phase 9B Reboot Windows Terencana & Pemulihan Operasi Live — PASS (14 Desember 2026, 00.25 WIB)
+
+**A. Identitas proyek.** Charisna Smart Bot `1.1.0` (`v1.1.0-final-candidate`, *unsigned*), `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `feature/command-center-v1.1`, **Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`** (`0`-diff untuk `server/`, `desktop/`, `client/`, `package.json`, `package-lock.json`, `electron-builder.yml`).
+
+**B. Pekerjaan (Verifikasi Pasca-Reboot Phase 9B Butir 4–13 — `PASS`).**
+- **Reboot Windows Terencana & Logon Owner:** `Win32_OperatingSystem.LastBootUpTime` berpindah dari `2026-12-10 02:36:51` ke **`2026-12-13 23:33:01 +07:00`** (`shutdown.exe /r /t 15`).
+- **Auto-Start Headless (`--startup-minimized`, tanpa membuka dashboard):**
+  - `Charisna Smart Bot.exe` (`PID 8108`, `HKCU\...\Run` `--startup-minimized`) mulai pukul `23:36:20 WIB`, memicu `watchdog.mjs` (`PID 9040`, `23:40:29 WIB`) dan **worker tunggal `PID 9584`** (`23:40:32 WIB`) pada `127.0.0.1:4317`, dengan GPU (`PID 10076`) & NetworkService (`PID 6392`) serta **0 proses Electron renderer** sebelum dashboard dibuka di browser.
+  - Biner terpasang cocok dengan kandidat final: `Charisna Smart Bot.exe` SHA-256 `2345273789671364395e398c7e7e09936bbf0b065ba2ce3b3d4729d57a0be14f`, `app.asar` SHA-256 `a2b9c2a97caebfab3ee0650b1d0b40982b8bbb5830806934aeea597b496c0892`.
+- **Persistensi Mode Live, Bridge, Tailscale, & Hermes:**
+  - `http://127.0.0.1:4317/api/health` → `200` (`pid: 9584`, `ready: true`, `provider: "whatsapp"`, `pairingOnly: false`, `sendAllowed: true`), `global_pause = "1"` tetap terjaga sepanjang reboot.
+  - Layanan `Tailscale` (`Running`, `StartType: Automatic`), `ForceDaemon: true`, `BackendState: Running`, `SELF_ONLINE: True` (`desktop-02bq18t.tail139a83.ts.net.`), Task Scheduler `Charisna Smart Bot Tailscale Bridge` (`PID 4280` pada `127.0.0.1:4319`, `Running`) dan `Charisna Smart Bot Tailscale Host` (`PID 3688`, `Running`), `https://csb-server.tail139a83.ts.net/api/session` = `200`, remote `/api/health` = `403`, dan Hermes `127.0.0.1:9119` tetap `HTTP 302` (`PID 5480`).
+- **Auto-Recovery Sesi WhatsApp, Backup Tengah Malam, & Nol Duplikasi:**
+  - `whatsapp/creds.json` utuh; WhatsApp terhubung otomatis 34 detik setelah startup worker (`notifikasi #8` pukul `23:41:06 WIB`, `metrics_history` `whatsapp_status: "connected"`, `cpu ~0,75–0,79%`, `worker_rss ~111,5–112,8 MB`).
+  - Backup otomatis harian tengah malam berjalan bersih (`notifikasi #9` pukul `00:09:01 WIB`: `"Backup otomatis selesai"`, berkas `charisna-1797181740821.sqlite`, `266.240` B).
+  - Nol pengiriman selama jendela reboot: `Provider send calls = 0` sejak startup, `queue` tetap `4 sent` (`0` waiting/sending/failed/missed/uncertain), `homestay_queue = 0`, `homestay_commands = 5`, `reminders` `[UJI-9A-1..4]` tetap `active = 0`, grup aktif tunggal `Khusus`, jadwal Homestay Senin tersimpan untuk `07:00 WIB` (`start_minute = 420`).
+- **Passwordless Reopen & Pemulihan Operasi Normal (`globalPause = false`):**
+  - Membuka `http://127.0.0.1:4317/` via browser pasca-reboot langsung masuk ke dashboard **Command Center (`Overview`)** yang terautentikasi **tanpa meminta kata sandi ulang** (`3` trusted session aktif tetap sah).
+  - Menekan `Lanjutkan pengiriman` (`POST /api/global-pause` → `200`) menghapus banner jeda (`global_pause = '0'`), status tetap `Terhubung` (`Live (Aktif)`, `Jumlah reconnect = 0`), dan 5 detik kemudian serta pada audit SQLite/HTTP `Provider send calls = 0` / `queue` tetap `4 sent` (nol burst/pengiriman tak terduga).
+
+**C. Data, keamanan, dan backup.**
+- Backup pra-reboot (`Skema 5`): `release/pre-live-backup-local/charisna-pre-reboot-20261213.sqlite` (`8e063ec9d3b060a56c91113b00e9b6bf118f18ed91802aac69cfa961d6ca7cae`).
+- Backup pasca-Phase-9B (`Skema 5`, `VACUUM INTO`): `release/pre-live-backup-local/charisna-post-phase9b-20261214.sqlite` (`266.240` B, **SHA-256 `b6d6a3161c0b69cc9d1f569dea3b0265505907be8ce90f1b7d7796acb5fe2cbe`**, `user_version: 5`, `integrity_check: "ok"`, `fkCount: 0`, `global_pause: "0"`, `queue: 4 sent`).
+- Produksi live berjalan stabil pada `v1.1.0-final-candidate` (`PID 9584`) tanpa secret, JID, atau database yang diunggah ke GitHub.
+
+**D. Ringkasan seluruh gerbang v1.1.0.** Temuan 1–4 review independen (`PASS`), QA penuh `42/42 PASS` + `lint`/`typecheck`/`build` + `npm audit --omit=dev` `0` kerentanan (`PASS`), Edge CDP E2E `360–1920px` & *passwordless reopen* (`PASS`), NSIS upgrade & rollback Skema 4⇄5 (`PASS`), Soak Final 24 Jam (`86.400,14s`, `144/144` sent `1:1`, `crossedMidnightWib=true`, `sessionRotationVerified=true`, `PASS`), Phase 9A Validasi Live WhatsApp grup `Khusus` terkonfirmasi penerima (`PASS`), dan Phase 9B Reboot Windows + `--startup-minimized` + Auto-Reconnect + *Passwordless Reopen* (`PASS`).
+
+**E. Deployment dan rilis.** Produksi live aktif pada `v1.1.0-final-candidate` (`PID 9584`, `globalPause=false`, grup aktif tunggal `Khusus`). Pembuatan tag/publikasi rilis akhir siap setelah audit independen Shion/Codex PC.
+
+**F. Status proyek.** **PASS** untuk seluruh gerbang operasional **Phase 9A**, **Soak Final 24 Jam v1.1**, dan **Phase 9B Reboot Windows**.
+
+**G. Anomali dan batas bukti.** Paket rilis masih berstatus *unsigned* (`signAndEditExecutable: false`). Huawei MatePad SE 11 tetap ditunda sesuai arahan Owner. Uji live perintah harian checklist Homestay (`!tugas`/`!foto`/`!selesai`) menunggu hari kerja terjadwal (Senin pagi mulai `07:00 WIB`, `start_minute = 420`).
+
+**H. Langkah berikutnya.** P0 Audit independen akhir **Shion/Codex PC** atas kelengkapan bukti Phase 9A, Soak 24 Jam, dan Phase 9B pada commit terbaru `feature/command-center-v1.1`. P1 Verifikasi opsional checklist Homestay hari kerja di grup `Khusus` setelah jadwal pagi aktif. P2 Finalisasi tag & publikasi GitHub Release sesuai keputusan gerbang rilis.
+
+**I. Fokus review PC.** Verifikasi konsistensi freeze commit `533504e`, jejak pasca-reboot (`LastBootUpTime`, `PID 8108 -> 9040 -> 9584`, `0` renderer saat startup, `HTTPS 200` / remote `403`, Hermes `302`, auto-reconnect `23:41:06 WIB`), persistensi *Passwordless Reopen* lintas reboot, `0` pengiriman tak terduga saat *unpause*, dan integritas snapshot `b6d6a316...`.
+
+**J. Prompt untuk Shion/Codex PC.**
+
+> Audit kelulusan **Phase 9B Reboot Windows & Pemulihan Operasi Live** Charisna Smart Bot `1.1.0` (`v1.1.0-final-candidate`, branch `feature/command-center-v1.1`, **Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`**) pada https://github.com/cocoyiyi88/charisna-smart-bot. Periksa `docs/CODEX_HANDOVER.md`, `docs/hasil-uji.md`, `docs/rc-verification.md`, dan `PROJECT_STATUS.md`: (1) freeze `git diff --exit-code 533504e -- server/ desktop/ client/ package.json package-lock.json electron-builder.yml` = 0; (2) bukti pasca-reboot nyata (`LastBootUpTime 2026-12-13 23:33:01 +07:00`, auto-start `--startup-minimized` `PID 8108 -> 9040 -> 9584` dengan `0` renderer sebelum browser dibuka, biner cocok `EXE 23452737...` / `app.asar a2b9c2a9...`); (3) persistensi jaringan & keamanan (`Tailscale Running/Automatic`, `ForceDaemon=true`, bridge `4319` `PID 4280`, host `PID 3688`, `HTTPS /api/session 200`, remote `/api/health 403`, Hermes `9119 302`); (4) WhatsApp auto-reconnect `23:41:06 WIB` tanpa duplikasi (`Provider send calls = 0`), backup otomatis `00:09:01 WIB` (`266.240` B), *Passwordless Reopen* langsung ke `Overview` lintas reboot (`3` trusted session aktif), lalu `Lanjutkan pengiriman` (`global_pause='0'`, `queue` tetap `4 sent`); dan (5) snapshot pasca-Phase-9B `b6d6a316...` (`schema=5, integrity=ok, fk=0`). Nyatakan status audit independen keseluruhan untuk readiness rilis final v1.1.
+
 ## Audit Akhir Soak 24 Jam v1.1 & Preflight Phase 9B Reboot (13 Desember 2026, 23.30 WIB)
 
 **A. Identitas proyek.** Charisna Smart Bot `1.1.0` (`v1.1.0-final-candidate`, *unsigned*), `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `feature/command-center-v1.1`, **Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`** (`0`-diff untuk `server/`, `desktop/`, `client/`, `package.json`, `package-lock.json`, `electron-builder.yml`).

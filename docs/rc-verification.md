@@ -58,3 +58,9 @@ Catatan preflight 9 Desember 2026. Snapshot produksi yang diverifikasi merupakan
 
 - Soak 24 jam v1.1 (`v1.1-soak-20261212-221041`, `summary.json` `dd5564b9...`) telah **PASS** penuh (`complete=true`, `144/144` sent, `0` missed/duplikat/wrong-target, SQLite Skema 5 `ok/0 FK`) dan task satu-kali soak sudah dilepas.
 - Preflight Phase 9B selesai: `globalPause=true` terpersisten, antrean menunggu `0`, dan backup pra-reboot `charisna-pre-reboot-20261213.sqlite` (`SHA-256: 8e063ec9d3b060a56c91113b00e9b6bf118f18ed91802aac69cfa961d6ca7cae`) terverifikasi. Siap melaksanakan **Phase 9B Reboot Windows** bersama logon interaktif Owner, diikuti pemulihan `globalPause=false` setelah seluruh pemeriksaan pasca-reboot lulus.
+
+## Phase 9B Windows Reboot & Pemulihan Operasi Live — PASS (14 Desember 2026)
+
+- Reboot Windows penuh terverifikasi (`LastBootUpTime: 2026-12-13 23:33:01 +07:00`). Auto-start `--startup-minimized` menghidupkan `PID 8108 → watchdog 9040 → worker 9584` (`0` proses renderer desktop) dengan biner cocok kandidat final (`EXE` `23452737...`, `app.asar` `a2b9c2a9...`).
+- Layanan `Tailscale` (`Running`/`Automatic`, `ForceDaemon=true`), task Bridge (`4319`, `PID 4280`) & Host (`PID 3688`), `HTTPS /api/session` (`200`), remote `/api/health` (`403`), dan Hermes (`9119` `302`) pulih seluruhnya.
+- Sesi WhatsApp otomatis terhubung kembali (`23:41:06 WIB`), *Passwordless Reopen* langsung membuka dashboard `Overview` lintas reboot (`3` trusted session aktif), `Lanjutkan pengiriman` memulihkan `global_pause='0'` dengan `0` pengiriman tak terduga (`Provider send calls=0`, `queue` tetap `4 sent`), backup otomatis `00:09:01 WIB` selesai, dan snapshot `charisna-post-phase9b-20261214.sqlite` (`b6d6a316...`) terverifikasi `schema=5, integrity=ok, fk=0`. Siap audit akhir Shion/Codex PC sebelum finalisasi tag/release.
