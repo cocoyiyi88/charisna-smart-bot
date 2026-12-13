@@ -1,5 +1,39 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Audit Akhir Soak 24 Jam v1.1 & Preflight Phase 9B Reboot (13 Desember 2026, 23.30 WIB)
+
+**A. Identitas proyek.** Charisna Smart Bot `1.1.0` (`v1.1.0-final-candidate`, *unsigned*), `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `feature/command-center-v1.1`, **Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`** (`0`-diff untuk `server/`, `desktop/`, `client/`, `package.json`, `package-lock.json`, `electron-builder.yml`).
+
+**B. Pekerjaan.**
+- **Audit Akhir Soak 24 Jam Final (`PASS`):**
+  - Folder bukti privat: `C:\Users\ZENN Laptop\AppData\Local\CharisnaSmartBot-Remote\v1.1-soak-20261212-221041` (`samples.jsonl` SHA-256 `cbf7767f1e44924bc5b2f0913f99255aa764144306841a49cd2f0e16bc144931`, `summary.json` SHA-256 `dd5564b9684c8c652ecf25a853026f868fa37e70bd4953a560b55629e6cadbb5`).
+  - Durasi & cakupan: `complete: true`, **`86.400,14` detik**, **`1.439`** tick (`0..1438`), `0` tick hilang, `0` tick duplikat, interval maks `65.564 ms`, `stderr.log: 0 B`. `1.438` sampel HTTP `200` + `1` sampel `unavailable` sesaat pada `tick 1014` (`2026-12-13 15:05:40 WIB`, `fetch failed`) bersamaan dengan System Event Log `WindowsUpdateClient` Event ID `44` (`15:05:42 WIB`) di mana `watchdog.mjs` merotasi worker bersih (`11032 → 21396`, serta worker produksi live `2872 → 18984` di detik yang sama pulih dalam `2,6 dtk` dengan auto-reconnect WhatsApp tanpa duplikasi).
+  - Pengiriman & target: **`144/144` `sent` (`100%`)** cocok `1:1` dengan `providerSendCalls` (`1` PID `2000` + `101` PID `11032` + `42` PID `21396` = `144`), `automationRuns: { provider_called: 97 }` (`96` slot 15m + `1` aturan tengah malam `00:05 WIB`) + `47` pengingat terjadwal, `missed: 0`, `waiting: 0`, `sending: 0`, `uncertain: 0`, `duplicateOccurrences: 0`, `wrongTargetCount: 0`.
+  - Lintas tengah malam & keamanan sesi: `crossedMidnightWib: true` (`2026-12-12 → 2026-12-13`), `sessionRotationVerified: true`, `oldCookieRejectedAfterGrace: true`, `plannedRestartVerified: true`.
+  - Resource & SQLite: RSS min/rata-rata/maks/akhir `12,25 / 17,05 / 71,34 / 16,18 MiB`, CPU rata-rata `0,132%` (maks `11,613%`), DB tumbuh `3.805.080 B` (`638.608 → 4.443.688 B`), log `+129 B`, integritas akhir `schema: 5, integrityCheck: "ok", foreignKeyViolations: 0`. Port `56911` sudah tutup dan task `Charisna Smart Bot v1.1 Final Soak 24h` telah dilepas (`Unregister-ScheduledTask`).
+- **Preflight Phase 9B Reboot (`PASS`):**
+  - Mengaktifkan *global pause* via dashboard (`/api/global-pause` → `globalPause: true`, `activeRemindersCount: 0`, `waiting/sending: 0`).
+  - Memverifikasi `HKCU\...\Run` (`--startup-minimized`), task logon `Charisna Smart Bot Tailscale Bridge` & `Charisna Smart Bot Tailscale Host`, serta `tailscale debug prefs` (`"ForceDaemon": true`).
+
+**C. Data, keamanan, dan backup.**
+- Snapshot pra-reboot (Skema `5`, Online Backup API): `release/pre-live-backup-local/charisna-pre-reboot-20261213.sqlite` (**SHA-256 `8e063ec9d3b060a56c91113b00e9b6bf118f18ed91802aac69cfa961d6ca7cae`**, `schema: 5`, `integrity: "ok"`, `fkViolations: 0`, `sentCount: 4`, `pendingQueue: 0`, `pendingHomestay: 0`, `activeReminders: 0`, `globalPause: "1"`).
+
+**D. Ringkasan gerbang stabilitas.** Soak 24 jam v1.1 (`v1.1-soak-20261212-221041`) **PASS** pada integritas data, rotasi sesi, pemulihan watchdog (2 kali: 1 terencana + 1 insidental saat update Windows), tengah malam WIB, dan isolasi grup.
+
+**E. Deployment dan rilis.** Produksi siap untuk reboot Windows terkendali dengan `global_pause = '1'` terpersisten di SQLite.
+
+**F. Status proyek.** **PASS** untuk Audit Akhir Soak 24 Jam v1.1 dan Preflight Phase 9B Reboot. **AWAITING PHYSICAL REBOOT & OWNER LOGON** untuk eksekusi Phase 9B butir 4–13.
+
+**G. Anomali dan batas bukti.** Dalam soak 24 jam terdapat 1 sampel `tick 1014` `unavailable` (`15:05:40 WIB`) saat `watchdog` memulihkan worker selama lonjakan I/O `WindowsUpdateClient` Event ID `44` (`−1,86 GiB`); tidak ada kehilangan data, gagal kirim, maupun duplikasi.
+
+**H. Langkah berikutnya.** P0 Laksanakan **Phase 9B Reboot Windows Terencana** bersama logon interaktif Owner (tanpa membuka dashboard manual lebih dulu). P1 Verifikasi Phase 9B butir 6–13 (`--startup-minimized`, worker/watchdog, bridge `4319`, Tailscale `ForceDaemon`, HTTPS `200`, Hermes `302`, auto-reconnect WhatsApp tanpa duplikasi, Passwordless Reopen, lalu matikan `globalPause` kembali). P2 Lanjutkan uji checklist Homestay pada hari kerja WIB aktif dan audit akhir Shion/Codex PC sebelum finalisasi tag/release.
+
+**I. Fokus review PC.** Rekonsiliasi 1.439 baris `samples.jsonl` + `summary.json`, korelasi Event ID `44` pada `tick 1014`, konsistensi freeze commit `533504e`, dan preflight backup pra-reboot `8e063ec9...`.
+
+**J. Prompt untuk Shion/Codex PC.**
+
+> Audit hasil final Soak 24 Jam v1.1 dan preflight Phase 9B Charisna Smart Bot (`feature/command-center-v1.1`, Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`) pada https://github.com/cocoyiyi88/charisna-smart-bot. Verifikasi: (1) bukti soak 24 jam `v1.1-soak-20261212-221041` (`summary.json` SHA-256 `dd5564b9...`, `samples.jsonl` SHA-256 `cbf7767f...`): `86.400,14s`, `1.438/1.439` HTTP `200` + `1` `tick 1014` (`15:05:40 WIB`, korelasi Windows Update Event ID `44` + pemulihan watchdog `11032→21396`), `crossedMidnightWib=true`, `sessionRotationVerified=true`, `oldCookieRejectedAfterGrace=true`, `plannedRestartVerified=true`, `144/144` sent `1:1` (`97` automation + `47` scheduled), `0` missed/duplikat/uncertain/wrong-target, SQLite `schema=5, integrity=ok, fk=0`; dan (2) preflight Phase 9B reboot (`global_pause='1'`, `0` antrean menunggu, backup `8e063ec9...`, `ForceDaemon=true`, `HKCU Run --startup-minimized`). Laporkan kesiapan menuju eksekusi & verifikasi pasca-reboot Phase 9B.
+
 ## Validasi Live WhatsApp Phase 9A (Terkonfirmasi Owner) & Checkpoint Soak 16,6 Jam (13 Desember 2026, 14.50 WIB)
 
 **A. Identitas proyek.** Charisna Smart Bot `1.1.0` (`v1.1.0-final-candidate`, *unsigned*), `D:\Charisna Smart Bot`, repository `https://github.com/cocoyiyi88/charisna-smart-bot`, branch `feature/command-center-v1.1`, **Application Freeze Commit `533504eef09783062b76ea7657ebd356e5ce6694`** (`server/`, `client/`, `desktop/`, `package.json`, `electron-builder.yml` 0-diff). Produksi lokal terpasang di `%LOCALAPPDATA%\Programs\charisna-smart-bot` telah diperbarui Owner memakai biner final (`EXE` `2345273789671364395e398c7e7e09936bbf0b065ba2ce3b3d4729d57a0be14f`, `app.asar` `a2b9c2a97caebfab3ee0650b1d0b40982b8bbb5830806934aeea597b496c0892`) dan bermigrasi aman ke SQLite Skema `5`.

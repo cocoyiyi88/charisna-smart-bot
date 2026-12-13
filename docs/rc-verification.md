@@ -53,3 +53,8 @@ Catatan preflight 9 Desember 2026. Snapshot produksi yang diverifikasi merupakan
 
 - Validasi live grup `Khusus` pada instalasi v1.1.0 (`PID 2872`) telah **PASS** dengan konfirmasi penerima langsung dari Owner (`5` pemanggilan kirim cocok `1:1` dengan `1` balasan perintah + `4` antrean `sent`, `0` duplikat, `0` pengiriman ke grup lain), backup pasca-uji (`ade5b20f...`, Skema `5`) aman, dan `tailscale-bridge.mjs` v1.1 (`9b3e65b9...`) aktif.
 - **Kunci waktu Phase 9B:** Jangan me-reboot Windows sebelum `Charisna Smart Bot v1.1 Final Soak 24h` menyelesaikan tick `1.440` dan menulis `summary.json` (sekitar pukul **22.11 WIB malam ini**). Setelah soak 24 jam selesai dan diaudit, lanjutkan Phase 9B Reboot Windows untuk memvalidasi startup `--startup-minimized`, pemulihan sesi WhatsApp pasca-reboot, Tailscale HTTPS, dan Trusted Device Passwordless Reopen.
+
+## Gerbang Soak 24 Jam Terpenuhi & Preflight Phase 9B Siap (13 Desember 2026, 23.30 WIB)
+
+- Soak 24 jam v1.1 (`v1.1-soak-20261212-221041`, `summary.json` `dd5564b9...`) telah **PASS** penuh (`complete=true`, `144/144` sent, `0` missed/duplikat/wrong-target, SQLite Skema 5 `ok/0 FK`) dan task satu-kali soak sudah dilepas.
+- Preflight Phase 9B selesai: `globalPause=true` terpersisten, antrean menunggu `0`, dan backup pra-reboot `charisna-pre-reboot-20261213.sqlite` (`SHA-256: 8e063ec9d3b060a56c91113b00e9b6bf118f18ed91802aac69cfa961d6ca7cae`) terverifikasi. Siap melaksanakan **Phase 9B Reboot Windows** bersama logon interaktif Owner, diikuti pemulihan `globalPause=false` setelah seluruh pemeriksaan pasca-reboot lulus.
