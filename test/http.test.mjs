@@ -67,6 +67,17 @@ test('loopback setup, session, guarded API, and backup', async () => {
       {sender:'62800000002@s.whatsapp.net',owner:0}
     ]);
     assert.equal(configured.holidays.length,1);
+    const checklist={group:settings.group,weekday:6,title:'Sabtu uji',items:['Tugas dari Owner'],revision:0};
+    assert.equal(configured.homestay[0].dailyPlans.length,7);
+    assert.deepEqual(configured.homestay[0].dailyPlans.find(item=>item.weekday===6).items,[]);
+    assert.equal((await call('homestay/daily-plan',checklist)).status,401);
+    assert.equal((await call('homestay/daily-plan',{...checklist,items:[' ']},cookie)).status,400);
+    assert.equal((await call('homestay/daily-plan',{...checklist,group:'uji-mock@g.us'},cookie)).status,404);
+    const savedChecklist=await call('homestay/daily-plan',checklist,cookie);
+    assert.equal(savedChecklist.status,200);
+    assert.equal((await savedChecklist.json()).plan.revision,1);
+    assert.equal((await call('homestay/daily-plan',checklist,cookie)).status,409);
+    assert.deepEqual((await (await call('dashboard',undefined,cookie)).json()).homestay[0].dailyPlans.find(item=>item.weekday===6).items,checklist.items);
     assert.equal(configured.homestay[0].defaultReminders.length,4);
     const defaultEdit={group:settings.group,kind:'start',time:'07:20',message:'Bersihkan area ini'};
     assert.equal((await call('homestay/default-reminder',defaultEdit)).status,401);

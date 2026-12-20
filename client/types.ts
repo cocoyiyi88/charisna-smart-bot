@@ -59,6 +59,8 @@ export type HomestayDefaultReminder = {
   defaultMessage: string;
 };
 
+export type HomestayDailyPlan = { weekday: number; title: string; items: string[]; revision: number };
+
 export type HomestayModule = {
   group_id: string;
   name: string;
@@ -68,6 +70,7 @@ export type HomestayModule = {
   check_minute?: number;
   report_minute?: number;
   defaultReminders?: HomestayDefaultReminder[];
+  dailyPlans: HomestayDailyPlan[];
   members?: { sender: string; owner: number }[];
 };
 

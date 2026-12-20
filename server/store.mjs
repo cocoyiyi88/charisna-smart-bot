@@ -35,6 +35,14 @@ export function openStore(path) {
       message TEXT NOT NULL,
       PRIMARY KEY(group_id,kind)
     );
+    CREATE TABLE IF NOT EXISTS homestay_daily_plans (
+      group_id TEXT NOT NULL REFERENCES homestay_groups ON DELETE CASCADE,
+      weekday INTEGER NOT NULL CHECK(weekday BETWEEN 0 AND 6),
+      title TEXT NOT NULL,
+      items TEXT NOT NULL,
+      revision INTEGER NOT NULL CHECK(revision>0),
+      PRIMARY KEY(group_id,weekday)
+    );
     CREATE TABLE IF NOT EXISTS homestay_tasks (
       group_id TEXT NOT NULL REFERENCES homestay_groups, day TEXT NOT NULL, title TEXT NOT NULL,
       checklist TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'menunggu', PRIMARY KEY(group_id,day)

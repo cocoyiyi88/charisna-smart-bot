@@ -16,7 +16,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { OverviewPage } from './pages/Overview';
 import { SecurityCenterPage } from './pages/SecurityCenter';
 import { TaskPhotos, type Photo, type Task } from './task-photos';
-import type { Dashboard, HomestayModule, PageId, Reminder, Session, ThemeMode, ToastMessage } from './types';
+import type { Dashboard, HomestayDailyPlan, HomestayModule, PageId, Reminder, Session, ThemeMode, ToastMessage } from './types';
 
 const WhatsAppCenterPage = lazy(() => import('./pages/WhatsAppCenter').then(m => ({ default: m.WhatsAppCenterPage })));
 const AutomationStudioPage = lazy(() => import('./pages/AutomationStudio').then(m => ({ default: m.AutomationStudioPage })));
@@ -566,6 +566,11 @@ function App() {
                   upload={async body => {
                     await request('homestay/photo', body);
                     await refresh();
+                  }}
+                  saveChecklist={async (group, plan) => {
+                    const saved = await request<{ plan: HomestayDailyPlan }>('homestay/daily-plan', { group, ...plan });
+                    void refresh().catch(() => {});
+                    return saved.plan;
                   }}
                   busy={busy}
                   mutate={mutate}

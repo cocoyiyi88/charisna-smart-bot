@@ -58,7 +58,7 @@ export function computeAnalytics(db, now = Date.now()) {
     if (row.status === 'selesai') tasksDone += row.c;
   }
 
-  const todayTasks = db.prepare('SELECT count(*) AS c FROM homestay_tasks WHERE day=?').get(today).c;
+  const todayTasks = db.prepare('SELECT count(*) AS c FROM homestay_tasks WHERE day=? AND json_array_length(checklist)>0').get(today).c;
   const activeReminders = db.prepare('SELECT next_at FROM reminders WHERE active=1').all();
   const todayReminders = activeReminders.filter(r => wibDateKey(r.next_at) === today).length;
 

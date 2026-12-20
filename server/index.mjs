@@ -8,7 +8,8 @@ import { saveAttachment } from './attachments.mjs';
 import { backupManager } from './operations.mjs';
 import { restoreOperations } from './restore.mjs';
 import { addTaskPhoto, pruneTaskPhotos } from './task-photos.mjs';
-import { homestayDue, deliverHomestay, planHomestay, routeCommand, listHomestayReminders, updateHomestayReminder } from './homestay.mjs';
+import { homestayDue, deliverHomestay, planHomestay, routeCommand, listHomestayReminders, updateHomestayReminder,
+  listHomestayDailyPlans, saveHomestayDailyPlan } from './homestay.mjs';
 import { createMockWhatsApp } from './mock.mjs';
 import { availableParallelism, freemem, totalmem, uptime } from 'node:os';
 import { join, resolve, extname } from 'node:path';
@@ -271,7 +272,11 @@ async function api(req,res,path,local,url) {
       queue:db.prepare('SELECT q.*,r.title,r.message,g.id AS group_id,g.name AS group_name,m.module_tag=? AS archived FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_meta m ON m.reminder_id=r.id ORDER BY q.due_at DESC LIMIT 200').all(archivedWeeklyHomestayTag),
       homestayQueue:db.prepare('SELECT q.*,g.name AS group_name FROM homestay_queue q JOIN groups g ON g.id=q.group_id ORDER BY q.id DESC LIMIT 100').all(),
       homestay:db.prepare('SELECT h.*,g.name FROM homestay_groups h JOIN groups g ON g.id=h.group_id ORDER BY g.name').all()
-        .map(module=>({...module,defaultReminders:listHomestayReminders(db,module),members:db.prepare('SELECT sender,owner FROM homestay_members WHERE group_id=? ORDER BY owner DESC,sender').all(module.group_id)})),
+        .map(module=>{
+          const dailyPlans=listHomestayDailyPlans(db,module.group_id);
+          return {...module,dailyPlans,defaultReminders:listHomestayReminders(db,module,dailyPlans),
+            members:db.prepare('SELECT sender,owner FROM homestay_members WHERE group_id=? ORDER BY owner DESC,sender').all(module.group_id)};
+        }),
       tasks:db.prepare('SELECT t.*,g.name FROM homestay_tasks t JOIN groups g ON g.id=t.group_id ORDER BY day DESC,group_id LIMIT 100').all(),
       holidays:db.prepare('SELECT * FROM homestay_holidays ORDER BY day').all(),
       automations:db.prepare('SELECT * FROM automations ORDER BY id DESC').all(),
@@ -554,6 +559,12 @@ async function api(req,res,path,local,url) {
       planHomestay(db,group,sender,members);
       audit('Homestay diaktifkan',group);
       break;
+    }
+    case '/api/homestay/daily-plan': {
+      const group=clean(body.group,128);
+      const plan=saveHomestayDailyPlan(db,group,body);
+      audit('Checklist harian Homestay diperbarui',group);
+      return {plan};
     }
     case '/api/homestay/default-reminder': {
       const group=clean(body.group,128);

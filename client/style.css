@@ -403,6 +403,18 @@ dialog::backdrop { background: rgba(7, 11, 22, 0.72); overflow: hidden; overscro
 .weekly-day h3 { margin: 0; }
 .homestay-default-form { display: grid; gap: 10px; margin-top: 12px; }
 .homestay-default-row:has(.homestay-default-form) > .weekly-message { flex: 1 1 100%; }
+.checklist-selectors { margin-bottom: 14px; }
+.checklist-editor { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 16px; margin-bottom: 12px; }
+.checklist-editor-fields, .checklist-preview { min-width: 0; }
+.checklist-task-list { list-style: none; padding: 0; margin: 0 0 10px; display: grid; gap: 8px; }
+.checklist-task-list li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 8px; }
+.checklist-task-list label { margin: 0; }
+.checklist-preview { align-self: start; border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+.checklist-preview h3 { margin: 0 0 8px; }
+.checklist-preview .preview { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .checklist-editor { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+}
 .weekly-message { flex: 1; min-width: 0; width: 100%; }
 .weekly-message > strong { display: block; overflow-wrap: anywhere; }
 

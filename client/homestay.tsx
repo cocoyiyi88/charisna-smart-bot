@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { Download } from 'lucide-react';
 import { advanceWeeklyOccurrence, weekdayNames, weeklyHomestayTag, weeklySlot } from '../server/weekly-schedule.mjs';
-import { wibDateTime } from './api';
-import type { HomestayModule, Reminder } from './types';
+import { parseJsonSafe, wibDateTime } from './api';
+import type { HomestayDailyPlan, HomestayModule, Reminder } from './types';
+import { HomestayChecklistEditor } from './homestay-checklist-editor';
 import { TaskPhotos, type Photo, type Task } from './task-photos';
 
 type Group = { id: string; name: string; active: number };
@@ -16,6 +17,7 @@ type Props = {
   holidays: Holiday[];
   photos: Photo[];
   upload: (body: object) => Promise<unknown>;
+  saveChecklist: (group: string, plan: HomestayDailyPlan) => Promise<HomestayDailyPlan>;
   busy: boolean;
   mutate: (path: string, body: object, message: string) => Promise<void>;
 };
@@ -25,7 +27,7 @@ function formatJid(sender: string) {
   return match ? '+' + match[1] + ' (' + sender.trim() + ')' : sender;
 }
 
-export function Homestay({ groups, reminders, openReminder, modules, tasks, holidays, photos, upload, busy, mutate }: Props) {
+export function Homestay({ groups, reminders, openReminder, modules, tasks, holidays, photos, upload, saveChecklist, busy, mutate }: Props) {
   const [filter, setFilter] = useState('');
   const [editingDefault, setEditingDefault] = useState<string | null>(null);
   const [group, setGroup] = useState('');
@@ -36,10 +38,11 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
 
   const todayWib = new Date(Date.now() + 7 * 3600000).toISOString().slice(0, 10);
   const filteredTasks = tasks.filter(task => !filter || task.group_id === filter);
-  const todaysTasks = filteredTasks.filter(task => task.day === todayWib);
-  const completedCount = filteredTasks.filter(t => t.status === 'selesai').length;
-  const pendingCount = filteredTasks.filter(t => t.status !== 'selesai').length;
-  const completionRate = filteredTasks.length ? Math.round((completedCount / filteredTasks.length) * 100) : 0;
+  const countedTasks = filteredTasks.filter(task => parseJsonSafe<string[]>(task.checklist, []).length);
+  const todaysTasks = countedTasks.filter(task => task.day === todayWib);
+  const completedCount = countedTasks.filter(t => t.status === 'selesai').length;
+  const pendingCount = countedTasks.length - completedCount;
+  const completionRate = countedTasks.length ? Math.round((completedCount / countedTasks.length) * 100) : 0;
 
   function pickGroup(id: string) {
     setGroup(id);
@@ -56,7 +59,7 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
         <div className="kpi-card">
           <div className="kpi-top"><span>Checklist hari ini</span></div>
           <div className="kpi-val">{todaysTasks.length}</div>
-          <div className="kpi-sub">Senin dan Kamis · Kos Depan<br />Selasa dan Jumat · Kos Belakang</div>
+          <div className="kpi-sub">{todaysTasks.map(task => task.title).join(' · ') || 'Belum ada checklist tercatat'}</div>
         </div>
         <div className="kpi-card">
           <div className="kpi-top"><span>Selesai / tertunda</span></div>
@@ -74,6 +77,8 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
           <div className="kpi-sub">Maks. 5 foto per tugas</div>
         </div>
       </section>
+
+      <HomestayChecklistEditor modules={modules} busy={busy} save={saveChecklist} />
 
       <section className="panel" aria-labelledby="default-homestay-reminders">
         <h2 id="default-homestay-reminders">Jadwal pengingat bawaan</h2>
@@ -96,7 +101,7 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
                       <li className="homestay-default-row" key={reminder.kind}>
                         <div className="weekly-message">
                           <strong>{reminder.title} · {time} WIB</strong>
-                          <p className="sub">{reminder.days}</p>
+                          <p className="sub">{reminder.days || 'Belum ada hari dengan tugas'}</p>
                           {reminder.message && <p className="preview">{reminder.message}</p>}
                           {editingDefault === key && (
                             <form className="homestay-default-form" onSubmit={event => {
@@ -181,7 +186,7 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
 
         <section className="panel">
           <h2>Aktifkan Modul & Peserta</h2>
-          <p className="sub">Jadwal baku: Senin & Kamis Kos Depan · Selasa & Jumat Kos Belakang. Perintah bot !selesai membatalkan pengingat lanjutan.</p>
+          <p className="sub">Perintah !selesai membatalkan pengingat lanjutan untuk checklist hari itu.</p>
           {!!modules.length && (
             <ul className="rows" style={{ marginBottom: 14 }}>
               {modules.map(module => {

@@ -8,6 +8,7 @@ const operational={
   homestay_groups:'group_id,paused,start_minute,follow_minute,check_minute,report_minute',
   homestay_members:'group_id,sender,owner',
   homestay_reminder_text:'group_id,kind,message',
+  homestay_daily_plans:'group_id,weekday,title,items,revision',
   homestay_tasks:'group_id,day,title,checklist,status',
   homestay_holidays:'group_id,day',
   homestay_history:'id,group_id,day,sender,status,note,at',
@@ -41,7 +42,7 @@ export async function restoreOperations(db,backups,id,now=Date.now()) {
         if (table==='homestay_photos' && snapshot.schema===2) continue;
         if (table==='reminder_attachments' && snapshot.schema<4) continue;
         if (['template_meta','reminder_meta','automations','automation_runs','automation_run_links'].includes(table) && snapshot.schema<5) continue;
-        if (['automation_run_links','reminder_mentions','homestay_reminder_text'].includes(table) && !available.has(table)) continue;
+        if (['automation_run_links','reminder_mentions','homestay_reminder_text','homestay_daily_plans'].includes(table) && !available.has(table)) continue;
         if (!available.has(table)) throw new Error('Backup tidak memiliki tabel yang dibutuhkan.');
         db.exec('INSERT INTO main.'+table+' ('+columns+') SELECT '+columns+' FROM recovery.'+table);
       }
