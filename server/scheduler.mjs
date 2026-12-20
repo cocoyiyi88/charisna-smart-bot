@@ -1,5 +1,6 @@
 import { renderReminder } from './templates.mjs';
 import { syncAutomationQueueState } from './automations.mjs';
+import { archivedWeeklyHomestayTag } from './weekly-schedule.mjs';
 const day = 86_400_000;
 const wibDay = epoch => new Date(epoch + 7 * 3600000).toISOString().slice(0, 10);
 export function isGlobalPaused(db, options = {}) {
@@ -59,12 +60,13 @@ export function fillQueue(db, now = Date.now(), options = {}) {
 export async function deliver(db, provider, options = {}) {
   if (!provider?.connected || provider.pairingOnly || provider.canSend === false || isGlobalPaused(db, options)) return;
   const item = db.prepare(`
-    SELECT q.id, q.reminder_id, q.due_at, r.group_id, r.message, EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic FROM queue q JOIN reminders r ON r.id=q.reminder_id
+    SELECT q.id, q.reminder_id, q.due_at, r.group_id, r.message, EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic, m.module_tag=? AS archived FROM queue q
+    JOIN reminders r ON r.id=q.reminder_id LEFT JOIN reminder_meta m ON m.reminder_id=r.id
     WHERE q.status='waiting' ORDER BY q.due_at, q.id LIMIT 1
-  `).get();
+  `).get(archivedWeeklyHomestayTag);
   if (!item) return;
   const group = db.prepare('SELECT active,name FROM groups WHERE id=?').get(item.group_id);
-  if (!group?.active) {
+  if (item.archived || !group?.active) {
     db.prepare("UPDATE queue SET status='cancelled' WHERE id=? AND status='waiting'").run(item.id);
     syncAutomationQueueState(db, { reminderId: item.reminder_id, queueId: item.id, queueStatus: 'cancelled' });
     return;

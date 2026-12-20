@@ -8,7 +8,7 @@ import { saveAttachment } from './attachments.mjs';
 import { backupManager } from './operations.mjs';
 import { restoreOperations } from './restore.mjs';
 import { addTaskPhoto, pruneTaskPhotos } from './task-photos.mjs';
-import { homestayDue, deliverHomestay, planHomestay, routeCommand } from './homestay.mjs';
+import { homestayDue, deliverHomestay, planHomestay, routeCommand, listHomestayReminders, updateHomestayReminder } from './homestay.mjs';
 import { createMockWhatsApp } from './mock.mjs';
 import { availableParallelism, freemem, totalmem, uptime } from 'node:os';
 import { join, resolve, extname } from 'node:path';
@@ -17,7 +17,7 @@ import { SCHEMA_VERSION } from './store.mjs';
 import { prepareDatabase } from './data-recovery.mjs';
 import settings from './runtime.cjs';
 import { fillQueue, deliver } from './scheduler.mjs';
-import { advanceWeeklyOccurrence, nextWeeklyOccurrence, weekdayNames, weeklyHomestayTag } from './weekly-schedule.mjs';
+import { advanceWeeklyOccurrence, nextWeeklyOccurrence, weekdayNames, weeklyHomestayTag, archivedWeeklyHomestayTag } from './weekly-schedule.mjs';
 import { createWhatsApp } from './whatsapp.mjs';
 import { acceptWhatsAppPhoto } from './whatsapp-photos.mjs';
 import { groupsFor, permits, saveAdminGrants, staffAccess } from './permissions.mjs';
@@ -122,7 +122,7 @@ function taskPhotos(groups=null) {
 function changeReminderStatus(body,actor) {
   const item=db.prepare(`SELECT r.*,g.active AS allowed,m.module_tag FROM reminders r
     JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_meta m ON m.reminder_id=r.id WHERE r.id=?`).get(Number(body.id));
-  if (!item || !permits(actor,item.group_id,'reminders.write')) fail(404,'Pengingat tidak ditemukan.');
+  if (!item || item.module_tag===archivedWeeklyHomestayTag || !permits(actor,item.group_id,'reminders.write')) fail(404,'Pengingat tidak ditemukan.');
   if (typeof body.active!=='boolean') fail(400,'Status pengingat tidak valid.');
   const now=Date.now();
   const next=body.active && item.module_tag===weeklyHomestayTag && !item.active
@@ -227,7 +227,7 @@ async function api(req,res,path,local,url) {
       tasks:db.prepare('SELECT t.*,g.name FROM homestay_tasks t JOIN groups g ON g.id=t.group_id WHERE t.group_id IN (SELECT value FROM json_each(?)) ORDER BY day DESC,group_id LIMIT 100').all(JSON.stringify(groups))
         .map(task=>({...task,canUpload:permits(actor,task.group_id,'homestay.write')})),
       photos:taskPhotos(groups),
-      reminders:db.prepare('SELECT r.id,r.title,r.group_id,r.active,r.next_at,g.name AS group_name FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.group_id IN (SELECT value FROM json_each(?)) ORDER BY r.next_at LIMIT 100').all(allowed)
+      reminders:db.prepare('SELECT r.id,r.title,r.group_id,r.active,r.next_at,g.name AS group_name FROM reminders r JOIN groups g ON g.id=r.group_id WHERE r.group_id IN (SELECT value FROM json_each(?)) AND NOT EXISTS(SELECT 1 FROM reminder_meta m WHERE m.reminder_id=r.id AND m.module_tag=?) ORDER BY r.next_at LIMIT 100').all(allowed,archivedWeeklyHomestayTag)
         .map(item=>({...item,canEdit:permits(actor,item.group_id,'reminders.write')}))
     };
   }
@@ -264,14 +264,14 @@ async function api(req,res,path,local,url) {
         .map(account=>({...account,grants:db.prepare('SELECT group_id,permission FROM administrator_grants WHERE username=? ORDER BY group_id,permission').all(account.username)})),
       photos:taskPhotos(),
       templates:db.prepare('SELECT t.*, coalesce(m.category,\'Pengumuman\') AS category, coalesce(m.favorite,0) AS favorite FROM message_templates t LEFT JOIN template_meta m ON m.template_id=t.id ORDER BY favorite DESC, t.title').all(),
-      reminders:db.prepare('SELECT r.*,g.name AS group_name,a.name AS attachmentName,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic,coalesce(m.skip_dates,\'[]\') AS skipDates,coalesce(m.module_tag,\'umum\') AS moduleTag FROM reminders r JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_attachments a ON a.reminder_id=r.id LEFT JOIN reminder_meta m ON m.reminder_id=r.id ORDER BY r.next_at').all()
+      reminders:db.prepare('SELECT r.*,g.name AS group_name,a.name AS attachmentName,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic,coalesce(m.skip_dates,\'[]\') AS skipDates,coalesce(m.module_tag,\'umum\') AS moduleTag FROM reminders r JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_attachments a ON a.reminder_id=r.id LEFT JOIN reminder_meta m ON m.reminder_id=r.id WHERE (m.module_tag IS NULL OR m.module_tag<>?) ORDER BY r.next_at').all(archivedWeeklyHomestayTag)
         .map(reminder=>({...reminder,mentions:reminder.moduleTag===weeklyHomestayTag
           ?db.prepare(`SELECT m.sender FROM reminder_mentions m JOIN homestay_members h ON h.sender=m.sender
               WHERE m.reminder_id=? AND h.group_id=? ORDER BY m.sender`).all(reminder.id,reminder.group_id).map(row=>row.sender):[]})),
-      queue:db.prepare('SELECT q.*,r.title,r.message,g.id AS group_id,g.name AS group_name FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id ORDER BY q.due_at DESC LIMIT 200').all(),
+      queue:db.prepare('SELECT q.*,r.title,r.message,g.id AS group_id,g.name AS group_name,m.module_tag=? AS archived FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_meta m ON m.reminder_id=r.id ORDER BY q.due_at DESC LIMIT 200').all(archivedWeeklyHomestayTag),
       homestayQueue:db.prepare('SELECT q.*,g.name AS group_name FROM homestay_queue q JOIN groups g ON g.id=q.group_id ORDER BY q.id DESC LIMIT 100').all(),
       homestay:db.prepare('SELECT h.*,g.name FROM homestay_groups h JOIN groups g ON g.id=h.group_id ORDER BY g.name').all()
-        .map(module=>({...module,members:db.prepare('SELECT sender,owner FROM homestay_members WHERE group_id=? ORDER BY owner DESC,sender').all(module.group_id)})),
+        .map(module=>({...module,defaultReminders:listHomestayReminders(db,module),members:db.prepare('SELECT sender,owner FROM homestay_members WHERE group_id=? ORDER BY owner DESC,sender').all(module.group_id)})),
       tasks:db.prepare('SELECT t.*,g.name FROM homestay_tasks t JOIN groups g ON g.id=t.group_id ORDER BY day DESC,group_id LIMIT 100').all(),
       holidays:db.prepare('SELECT * FROM homestay_holidays ORDER BY day').all(),
       automations:db.prepare('SELECT * FROM automations ORDER BY id DESC').all(),
@@ -365,9 +365,11 @@ async function api(req,res,path,local,url) {
     case '/api/reminder': {
       const group=clean(body.group,128);
       const moduleTag = typeof body.moduleTag === 'string' && body.moduleTag.trim() ? body.moduleTag.trim().slice(0, 40) : 'umum';
+      if (moduleTag===archivedWeeklyHomestayTag) fail(400,'Gunakan editor jadwal yang sesuai.');
       const weekly=moduleTag===weeklyHomestayTag;
       if (body.id != null) {
         const meta=db.prepare('SELECT module_tag FROM reminder_meta WHERE reminder_id=?').get(Number(body.id));
+        if (meta?.module_tag===archivedWeeklyHomestayTag) fail(404,'Pengingat tidak ditemukan.');
         if ((meta?.module_tag===weeklyHomestayTag)!==weekly) fail(400,'Gunakan editor jadwal yang sesuai.');
       }
       const message=clean(body.message,4000);
@@ -414,7 +416,8 @@ async function api(req,res,path,local,url) {
       break;
     }
     case '/api/reminder/duplicate': {
-      const source=db.prepare('SELECT * FROM reminders WHERE id=?').get(Number(body.id));
+      const source=db.prepare(`SELECT r.* FROM reminders r WHERE r.id=? AND NOT EXISTS
+        (SELECT 1 FROM reminder_meta m WHERE m.reminder_id=r.id AND m.module_tag=?)`).get(Number(body.id),archivedWeeklyHomestayTag);
       if (!source) fail(404,'Pengingat tidak ditemukan.');
       db.exec('BEGIN IMMEDIATE');
       try {
@@ -443,9 +446,25 @@ async function api(req,res,path,local,url) {
       changeReminderStatus(body,actor);
       break;
     }
+    case '/api/homestay/weekly/delete': {
+      const id=Number(body.id);
+      db.exec('BEGIN IMMEDIATE');
+      try {
+        if (!db.prepare('UPDATE reminder_meta SET module_tag=? WHERE reminder_id=? AND module_tag=?')
+          .run(archivedWeeklyHomestayTag,id,weeklyHomestayTag).changes) fail(404,'Jadwal mingguan tidak ditemukan.');
+        db.prepare('UPDATE reminders SET active=0 WHERE id=?').run(id);
+        db.prepare("UPDATE queue SET status='cancelled' WHERE reminder_id=? AND status='waiting'").run(id);
+        audit('Jadwal mingguan Homestay dihapus',String(id));
+        db.exec('COMMIT');
+      } catch (error) {
+        db.exec('ROLLBACK');
+        throw error;
+      }
+      break;
+    }
     case '/api/queue/retry': {
       if (isGlobalPause()) fail(409,'Jeda global pengiriman sedang aktif.');
-      const q=db.prepare('SELECT q.*,r.group_id,g.active AS group_active FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id WHERE q.id=?').get(Number(body.id));
+      const q=db.prepare('SELECT q.*,r.group_id,g.active AS group_active FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id WHERE q.id=? AND NOT EXISTS(SELECT 1 FROM reminder_meta m WHERE m.reminder_id=r.id AND m.module_tag=?)').get(Number(body.id),archivedWeeklyHomestayTag);
       if (!q) fail(404,'Item antrean tidak ditemukan.');
       if (!q.group_active) fail(400,'Aktifkan grup tujuan sebelum mengirim ulang.');
       if (q.status==='sent' || q.status==='waiting' || q.status==='sending') fail(409,'Status pesan ini tidak dapat dikirim ulang.');
@@ -534,6 +553,18 @@ async function api(req,res,path,local,url) {
       if ([sender,...members].some(id=>!/^\d+@(s\.whatsapp\.net|lid)$/.test(id))) fail(400,'Gunakan WhatsApp JID yang valid.');
       planHomestay(db,group,sender,members);
       audit('Homestay diaktifkan',group);
+      break;
+    }
+    case '/api/homestay/default-reminder': {
+      const group=clean(body.group,128);
+      const remove=body.remove===true;
+      const time=body.time;
+      if (!remove && (typeof time!=='string' || !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(time))) fail(400,'Masukkan jam WIB yang valid.');
+      const minute=remove ? -1 : Number(time.slice(0,2))*60+Number(time.slice(3));
+      const message=remove || body.message===undefined || (typeof body.message==='string' && !body.message.trim())
+        ? '' : clean(body.message,3500);
+      if (!updateHomestayReminder(db,group,body.kind,{minute,message})) fail(404,'Pengingat bawaan tidak ditemukan.');
+      audit(remove?'Pengingat bawaan Homestay dihapus':'Pengingat bawaan Homestay diperbarui',group);
       break;
     }
     case '/api/homestay/holiday': {

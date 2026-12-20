@@ -67,6 +67,17 @@ test('loopback setup, session, guarded API, and backup', async () => {
       {sender:'62800000002@s.whatsapp.net',owner:0}
     ]);
     assert.equal(configured.holidays.length,1);
+    assert.equal(configured.homestay[0].defaultReminders.length,4);
+    const defaultEdit={group:settings.group,kind:'start',time:'07:20',message:'Bersihkan area ini'};
+    assert.equal((await call('homestay/default-reminder',defaultEdit)).status,401);
+    assert.equal((await call('homestay/default-reminder',{...defaultEdit,time:'24:00'},cookie)).status,400);
+    assert.equal((await call('homestay/default-reminder',{...defaultEdit,group:'uji-mock@g.us'},cookie)).status,404);
+    assert.equal((await call('homestay/default-reminder',defaultEdit,cookie)).status,200);
+    const savedDefault=(await (await call('dashboard',undefined,cookie)).json()).homestay[0].defaultReminders[0];
+    assert.equal(savedDefault.minute,440);
+    assert.equal(savedDefault.message,defaultEdit.message);
+    assert.equal((await call('homestay/default-reminder',{group:settings.group,kind:'start',remove:true},cookie)).status,200);
+    assert.equal((await (await call('dashboard',undefined,cookie)).json()).homestay[0].defaultReminders.length,3);
     assert.equal((await call('template',{title:'Pagi',message:'{{nama_grup}} {{jam}}'},cookie)).status,200);
     assert.equal((await call('template',{title:'Rusak',message:'{{constructor}}'},cookie)).status,400);
     assert.equal((await call('template',{title:'Tanpa sesi',message:'Halo'})).status,401);
@@ -115,7 +126,21 @@ test('loopback setup, session, guarded API, and backup', async () => {
     assert.equal((await activate(true)).status,200);
     assert.equal((await weeklyReminders()).find(item=>item.id===morning.id).next_at,edited.next_at);
     assert.equal((await activate(false)).status,200);
+    // Preserve queue history while hiding the deleted schedule and blocking retries.
+    const fixture=new DatabaseSync(join(dir,'charisna.sqlite'));
+    let queued;
+    try {
+      queued=Number(fixture.prepare("INSERT INTO queue(reminder_id,due_at,status) VALUES (?,?,'uncertain')")
+        .run(afternoon.id,afternoon.next_at).lastInsertRowid);
+    } finally {fixture.close();}
+    assert.equal((await call('homestay/weekly/delete',{id:afternoon.id})).status,401);
+    assert.equal((await call('homestay/weekly/delete',{id:withTemplate.reminders[0].id},cookie)).status,404);
+    assert.equal((await call('homestay/weekly/delete',{id:afternoon.id},cookie)).status,200);
+    assert.equal((await call('reminder/status',{id:afternoon.id,active:true},cookie)).status,404);
+    assert.equal((await call('queue/retry',{id:queued,confirmUncertain:true},cookie)).status,404);
     const afterWeekly=await (await call('dashboard',undefined,cookie)).json();
+    assert.equal(afterWeekly.reminders.some(item=>item.id===afternoon.id),false);
+    assert.equal(afterWeekly.queue.find(item=>item.id===queued).archived,1);
     assert.deepEqual(afterWeekly.reminders.find(item=>item.id===withTemplate.reminders[0].id),withTemplate.reminders[0]);
     assert.equal(afterWeekly.diagnostics.providerSendCalls,0);
 

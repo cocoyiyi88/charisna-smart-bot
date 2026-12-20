@@ -3,6 +3,7 @@ const day = 1_440 * minute;
 const week = 7 * day;
 const wibOffset = 420 * minute;
 export const weeklyHomestayTag = 'homestay-weekly';
+export const archivedWeeklyHomestayTag = 'homestay-weekly-archived';
 export const weekdayNames = ['Minggu', 'Senin', 'Selasa', 'Rabu', 'Kamis', 'Jumat', 'Sabtu'];
 
 export function weeklySlot(epoch) {

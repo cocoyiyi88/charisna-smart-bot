@@ -154,7 +154,7 @@ export function MessageCenterPage({
               <tbody>
                 {filteredQueue.length ? filteredQueue.map(q => {
                   const tone = q.status === 'sent' ? 'good' : q.status === 'uncertain' || q.status === 'missed' ? 'warn' : q.status === 'cancelled' ? '' : 'info';
-                  const canRetry = ['missed', 'cancelled', 'uncertain'].includes(q.status);
+                  const canRetry = !q.archived && ['missed', 'cancelled', 'uncertain'].includes(q.status);
                   return (
                     <tr key={q.id}>
                       <td><strong>{q.title}</strong></td>

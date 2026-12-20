@@ -401,6 +401,8 @@ dialog::backdrop { background: rgba(7, 11, 22, 0.72); overflow: hidden; overscro
 
 .weekly-day { border-block-start: 1px solid var(--border); padding-block: 12px; }
 .weekly-day h3 { margin: 0; }
+.homestay-default-form { display: grid; gap: 10px; margin-top: 12px; }
+.homestay-default-row:has(.homestay-default-form) > .weekly-message { flex: 1 1 100%; }
 .weekly-message { flex: 1; min-width: 0; width: 100%; }
 .weekly-message > strong { display: block; overflow-wrap: anywhere; }
 

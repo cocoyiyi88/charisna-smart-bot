@@ -2,18 +2,16 @@ import React, { useState } from 'react';
 import { Download } from 'lucide-react';
 import { advanceWeeklyOccurrence, weekdayNames, weeklyHomestayTag, weeklySlot } from '../server/weekly-schedule.mjs';
 import { wibDateTime } from './api';
-import type { Reminder } from './types';
+import type { HomestayModule, Reminder } from './types';
 import { TaskPhotos, type Photo, type Task } from './task-photos';
 
 type Group = { id: string; name: string; active: number };
-type Member = { sender: string; owner: number };
-type Module = { group_id: string; name: string; paused: number; members?: Member[] };
 type Holiday = { group_id: string; day: string };
 type Props = {
   groups: Group[];
   reminders: Reminder[];
   openReminder: (item: Reminder | null, day?: number) => void;
-  modules: Module[];
+  modules: HomestayModule[];
   tasks: Task[];
   holidays: Holiday[];
   photos: Photo[];
@@ -29,6 +27,7 @@ function formatJid(sender: string) {
 
 export function Homestay({ groups, reminders, openReminder, modules, tasks, holidays, photos, upload, busy, mutate }: Props) {
   const [filter, setFilter] = useState('');
+  const [editingDefault, setEditingDefault] = useState<string | null>(null);
   const [group, setGroup] = useState('');
   const [owner, setOwner] = useState('');
   const [members, setMembers] = useState('');
@@ -74,6 +73,66 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
           <div className="kpi-val">{photos.length}</div>
           <div className="kpi-sub">Maks. 5 foto per tugas</div>
         </div>
+      </section>
+
+      <section className="panel" aria-labelledby="default-homestay-reminders">
+        <h2 id="default-homestay-reminders">Jadwal pengingat bawaan</h2>
+        <p className="sub">Edit jam dan pembuka pesan. Jika pesan lama sudah masuk antrean, perubahan berlaku mulai hari jadwal berikutnya. Checklist serta riwayat pekerjaan tetap tersimpan.</p>
+        {modules.length ? modules.map(module => {
+          const active = !module.paused && groups.some(item => item.id === module.group_id && item.active);
+          return (
+            <section className="weekly-day" key={module.group_id}>
+              <div className="section-head">
+                <h3>{module.name}</h3>
+                <span className={`status ${active ? 'good' : 'warn'}`}>{active ? 'Aktif' : 'Dijeda'}</span>
+              </div>
+              {module.defaultReminders?.length ? (
+                <ul className="rows">
+                  {module.defaultReminders.map(reminder => {
+                    const key = `${module.group_id}:${reminder.kind}`;
+                    const time = `${String(Math.floor(reminder.minute / 60)).padStart(2, '0')}:${String(reminder.minute % 60).padStart(2, '0')}`;
+                    const target = { group: module.group_id, kind: reminder.kind };
+                    return (
+                      <li className="homestay-default-row" key={reminder.kind}>
+                        <div className="weekly-message">
+                          <strong>{reminder.title} · {time} WIB</strong>
+                          <p className="sub">{reminder.days}</p>
+                          {reminder.message && <p className="preview">{reminder.message}</p>}
+                          {editingDefault === key && (
+                            <form className="homestay-default-form" onSubmit={event => {
+                              event.preventDefault();
+                              const fields = Object.fromEntries(new FormData(event.currentTarget));
+                              void mutate('homestay/default-reminder', { ...target, ...fields }, 'Pengingat bawaan diperbarui.');
+                            }}>
+                              <label>Jam kirim (WIB)<input type="time" name="time" defaultValue={time} required /></label>
+                              <label>Pembuka pesan
+                                <textarea name="message" rows={3} maxLength={3500} defaultValue={reminder.message}
+                                  placeholder={reminder.defaultMessage || 'Opsional'} />
+                              </label>
+                              <p className="sub">Bot menambahkan checklist atau isi rekap secara otomatis.</p>
+                              <div className="row-actions">
+                                <button type="button" onClick={() => setEditingDefault(null)}>Tutup</button>
+                                <button type="submit" className="primary" disabled={busy}>Simpan perubahan</button>
+                              </div>
+                            </form>
+                          )}
+                        </div>
+                        {editingDefault !== key && <div className="row-actions">
+                          <button type="button" disabled={busy} onClick={() => setEditingDefault(key)}>Edit</button>
+                          <button type="button" className="danger-btn" disabled={busy} onClick={() => {
+                            if (window.confirm(`Hapus pengingat “${reminder.title}” untuk ${module.name}?`)) {
+                              void mutate('homestay/default-reminder', { ...target, remove: true }, 'Pengingat bawaan dihapus.');
+                            }
+                          }}>Hapus</button>
+                        </div>}
+                      </li>
+                    );
+                  })}
+                </ul>
+              ) : <p className="sub">Belum ada pengingat bawaan untuk grup ini.</p>}
+            </section>
+          );
+        }) : <p className="sub">Aktifkan modul Homestay untuk menampilkan pengingat bawaan.</p>}
       </section>
 
       <WeeklyMessages reminders={reminders} groups={groups} busy={busy} openReminder={openReminder} mutate={mutate} />
@@ -279,6 +338,11 @@ function WeeklyMessages({ reminders, groups, busy, openReminder, mutate }: Pick<
                         >
                           {item.active ? 'Jeda' : 'Aktifkan'}
                         </button>
+                        <button type="button" className="danger-btn" disabled={busy} onClick={() => {
+                          if (window.confirm(`Hapus jadwal ${weekdayNames[day]} pukul ${slot.time} WIB untuk ${item.group_name}?`)) {
+                            void mutate('homestay/weekly/delete', { id: item.id }, 'Jadwal mingguan dihapus.');
+                          }
+                        }}>Hapus</button>
                       </div>
                     </li>
                   );

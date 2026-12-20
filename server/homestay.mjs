@@ -8,6 +8,48 @@ const plans={
 };
 export const commands=['menu','help','jadwal','minggu','tugas','status','mulai','selesai','kendala','laporan','ping','botstatus','pause','resume','rekap'];
 const admin=new Set(['botstatus','pause','resume','rekap']);
+const reminderKinds=[
+  {kind:'start', column:'start_minute', title:'Mulai kebersihan', days:'Senin, Selasa, Kamis, Jumat', defaultMessage:'Jadwal kebersihan:'},
+  {kind:'follow', column:'follow_minute', title:'Pengingat lanjutan', days:'Senin, Selasa, Kamis, Jumat', defaultMessage:'Pengingat kebersihan:'},
+  {kind:'check', column:'check_minute', title:'Cek penyelesaian', days:'Senin, Selasa, Kamis, Jumat', defaultMessage:'Pengingat kebersihan:'},
+  {kind:'weekly', column:'report_minute', title:'Rekap mingguan otomatis', days:'Jumat', defaultMessage:''}
+];
+export function listHomestayReminders(db, group) {
+  const messages=new Map(db.prepare('SELECT kind,message FROM homestay_reminder_text WHERE group_id=?').all(group.group_id)
+    .map(row=>[row.kind,row.message]));
+  return reminderKinds.flatMap(({kind,column,title,days,defaultMessage})=>group[column]<0 ? [] : [{
+    kind,title,days,minute:group[column],message:messages.get(kind) ?? defaultMessage,defaultMessage
+  }]);
+}
+export function updateHomestayReminder(db, groupId, kind, changes) {
+  const rule=reminderKinds.find(item=>item.kind===kind);
+  const group=db.prepare('SELECT * FROM homestay_groups WHERE group_id=?').get(groupId);
+  if (!rule || !group || group[rule.column]<0) return false;
+  const { minute, message }=changes;
+  const previousMessage=db.prepare('SELECT message FROM homestay_reminder_text WHERE group_id=? AND kind=?')
+    .get(groupId,kind)?.message ?? rule.defaultMessage;
+  if (minute!==-1 && reminderKinds.some(item=>item.kind!==kind && group[item.column]===minute && group[rule.column]!==minute)) {
+    throw Object.assign(new Error('Jam tersebut sudah dipakai pengingat bawaan lain pada grup ini.'),{status:409});
+  }
+  db.exec('BEGIN IMMEDIATE');
+  try {
+    db.prepare('UPDATE homestay_groups SET '+rule.column+'=? WHERE group_id=?').run(minute,groupId);
+    if (minute<0 || !message || message===rule.defaultMessage) {
+      db.prepare('DELETE FROM homestay_reminder_text WHERE group_id=? AND kind=?').run(groupId,kind);
+    } else {
+      db.prepare('INSERT INTO homestay_reminder_text VALUES (?,?,?) ON CONFLICT(group_id,kind) DO UPDATE SET message=excluded.message')
+        .run(groupId,kind,message);
+    }
+    if (minute!==group[rule.column] || (message || rule.defaultMessage)!==previousMessage) {
+      db.prepare("UPDATE homestay_queue SET status='cancelled' WHERE group_id=? AND kind=? AND status='waiting'").run(groupId,kind);
+    }
+    db.exec('COMMIT');
+  } catch (error) {
+    db.exec('ROLLBACK');
+    throw error;
+  }
+  return true;
+}
 const localDate=now=>new Date(now+offset);
 const dateKey=now=>localDate(now).toISOString().slice(0,10);
 const checklist=plan=>plan.slice(1).map((item,index)=>(index+1)+'. '+item).join('\n');
@@ -52,8 +94,10 @@ export function homestayDue(db,now=Date.now(),options={}) {
       .find(([time])=>time===minute);
     const kind=weekday===5 && minute===group.report_minute?'weekly':due?.[1];
     if (!kind || (kind!=='weekly' && task.status==='selesai')) continue;
-    const message=kind==='weekly'?summary(db,group.group_id,now):
-      (kind==='start'?'Jadwal kebersihan: ':'Pengingat kebersihan: ')+task.title+'\n'+checklist([task.title,...JSON.parse(task.checklist)]);
+    const custom=db.prepare('SELECT message FROM homestay_reminder_text WHERE group_id=? AND kind=?').get(group.group_id,kind)?.message;
+    const rule=reminderKinds.find(item=>item.kind===kind);
+    const message=kind==='weekly'?(custom ? custom+'\n\n' : '')+summary(db,group.group_id,now):
+      (custom ?? rule.defaultMessage)+' '+task.title+'\n'+checklist([task.title,...JSON.parse(task.checklist)]);
     const result=db.prepare('INSERT OR IGNORE INTO homestay_queue(group_id,day,kind,message) VALUES (?,?,?,?)')
       .run(group.group_id,dateKey(now),kind,message);
     if (result.changes) jobs.push(result.lastInsertRowid);
@@ -64,6 +108,8 @@ export async function deliverHomestay(db,provider,options={}) {
   if (!provider?.connected || provider.pairingOnly || provider.canSend===false || isGlobalPaused(db, options)) return;
   const item=db.prepare(`SELECT q.*,
     g.active AND NOT h.paused AND NOT EXISTS(SELECT 1 FROM homestay_holidays x WHERE x.group_id=q.group_id AND x.day=q.day) AND
+    (CASE q.kind WHEN 'start' THEN h.start_minute WHEN 'follow' THEN h.follow_minute
+      WHEN 'check' THEN h.check_minute WHEN 'weekly' THEN h.report_minute ELSE -1 END)>=0 AND
     (q.kind='weekly' OR NOT EXISTS(SELECT 1 FROM homestay_tasks t WHERE t.group_id=q.group_id AND t.day=q.day AND t.status='selesai')) AS allowed
     FROM homestay_queue q JOIN groups g ON g.id=q.group_id JOIN homestay_groups h ON h.group_id=q.group_id
     WHERE q.status='waiting' ORDER BY q.id LIMIT 1`).get();

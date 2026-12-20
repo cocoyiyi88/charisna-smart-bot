@@ -31,6 +31,7 @@ export type TemplateItem = {
 export type QueueItem = {
   id: number;
   reminder_id: number;
+  archived?: number | null;
   due_at: number;
   status: string;
   title: string;
@@ -49,6 +50,15 @@ export type HomestayQueueItem = {
   status: string;
 };
 
+export type HomestayDefaultReminder = {
+  kind: string;
+  title: string;
+  days: string;
+  minute: number;
+  message: string;
+  defaultMessage: string;
+};
+
 export type HomestayModule = {
   group_id: string;
   name: string;
@@ -57,6 +67,7 @@ export type HomestayModule = {
   follow_minute?: number;
   check_minute?: number;
   report_minute?: number;
+  defaultReminders?: HomestayDefaultReminder[];
   members?: { sender: string; owner: number }[];
 };
 
