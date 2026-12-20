@@ -53,26 +53,26 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
 
   return (
     <>
-      <section className="kpi-grid" style={{ gridTemplateColumns: 'repeat(4, minmax(0, 1fr))' }}>
+      <section className="kpi-grid homestay-kpis" aria-label="Ringkasan Homestay">
         <div className="kpi-card">
-          <div className="kpi-top"><span>Checklist Hari Ini</span></div>
+          <div className="kpi-top"><span>Checklist hari ini</span></div>
           <div className="kpi-val">{todaysTasks.length}</div>
-          <div className="kpi-sub">Senin/Kam Kos Depan · Sel/Jum Kos Belakang</div>
+          <div className="kpi-sub">Senin dan Kamis · Kos Depan<br />Selasa dan Jumat · Kos Belakang</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>Selesai / Tertunda</span></div>
+          <div className="kpi-top"><span>Selesai / tertunda</span></div>
           <div className="kpi-val">{completedCount} / {pendingCount}</div>
-          <div className="kpi-sub">Perintah WA: !selesai membatalkan follow-up</div>
+          <div className="kpi-sub">!selesai menghentikan tindak lanjut</div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>Completion Rate</span></div>
+          <div className="kpi-top"><span>Tingkat penyelesaian</span></div>
           <div className="kpi-val">{completionRate}%</div>
           <div className="progress-track"><div className="progress-fill" style={{ width: `${completionRate}%` }} /></div>
         </div>
         <div className="kpi-card">
-          <div className="kpi-top"><span>Dokumentasi Foto</span></div>
+          <div className="kpi-top"><span>Dokumentasi foto</span></div>
           <div className="kpi-val">{photos.length}</div>
-          <div className="kpi-sub">JPEG/PNG maks 2 MiB · maks 5 foto/tugas</div>
+          <div className="kpi-sub">Maks. 5 foto per tugas</div>
         </div>
       </section>
 

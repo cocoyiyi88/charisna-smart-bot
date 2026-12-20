@@ -405,3 +405,20 @@ dialog::backdrop { background: rgba(7, 11, 22, 0.72); overflow: hidden; overscro
 
 .weekly-mentions { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; }
 .weekly-mentions .check { overflow-wrap: anywhere; }
+
+.kpi-grid.homestay-kpis { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.homestay-kpis .kpi-card { align-content: start; }
+.homestay-kpis .kpi-top,
+.homestay-kpis .kpi-sub { overflow-wrap: anywhere; }
+.homestay-kpis .kpi-sub { overflow: visible; white-space: normal; }
+.homestay-kpis .progress-track { min-width: 0; }
+.dashboard-connection { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+@media (max-width: 1024px) {
+  .kpi-grid.homestay-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 360px) {
+  .homestay-kpis .kpi-card { padding: 12px; }
+}
+@media (max-width: 320px) {
+  .kpi-grid.homestay-kpis { grid-template-columns: minmax(0, 1fr); }
+}

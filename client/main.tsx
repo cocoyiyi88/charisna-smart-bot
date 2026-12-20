@@ -67,6 +67,7 @@ function fileBase64(file: File): Promise<string> {
 function App() {
   const [session, setSession] = useState<Session>();
   const [data, setData] = useState<Dashboard>();
+  const [dashboardError, setDashboardError] = useState('');
   const [page, setPage] = useState<PageId>('Ringkasan');
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => {
     const saved = localStorage.getItem('themeMode');
@@ -132,6 +133,7 @@ function App() {
 
   async function refresh() {
     setData(await request<Dashboard>('dashboard'));
+    setDashboardError('');
   }
 
   useEffect(() => {
@@ -140,10 +142,13 @@ function App() {
     async function poll() {
       try {
         const snapshot = await request<Dashboard>('dashboard');
-        if (!closed) setData(snapshot);
+        if (!closed) {
+          setData(snapshot);
+          setDashboardError('');
+        }
       } catch (e) {
         if (!closed) {
-          setError((e as Error).message);
+          setDashboardError((e as Error).message);
           void check().catch(() => {});
         }
       }
@@ -485,6 +490,12 @@ function App() {
           </div>
 
           {alertEl}
+          {dashboardError && (
+            <div className="alert dashboard-connection">
+              <span role="status">{dashboardError}</span>
+              <button type="button" disabled={busy} onClick={() => void perform(refresh)}>Muat ulang</button>
+            </div>
+          )}
 
           {!data ? (
             <div className="grid-2" role="status" aria-label="Memuat dashboard">
