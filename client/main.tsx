@@ -16,7 +16,7 @@ import { CommandPalette } from './components/CommandPalette';
 import { OverviewPage } from './pages/Overview';
 import { SecurityCenterPage } from './pages/SecurityCenter';
 import { TaskPhotos, type Photo, type Task } from './task-photos';
-import type { Dashboard, PageId, Reminder, Session, ThemeMode, ToastMessage } from './types';
+import type { Dashboard, HomestayModule, PageId, Reminder, Session, ThemeMode, ToastMessage } from './types';
 
 const WhatsAppCenterPage = lazy(() => import('./pages/WhatsAppCenter').then(m => ({ default: m.WhatsAppCenterPage })));
 const AutomationStudioPage = lazy(() => import('./pages/AutomationStudio').then(m => ({ default: m.AutomationStudioPage })));
@@ -636,6 +636,7 @@ function App() {
             editing={editing}
             initialDay={weeklyDay}
             groups={activeGroups}
+            modules={data?.homestay ?? []}
             close={() => dialog.current?.close()}
             done={async () => {
               dialog.current?.close();
@@ -768,10 +769,11 @@ function StaffWorkspace({
   );
 }
 
-function WeeklyReminderForm({ editing, initialDay, groups, close, done }: {
+function WeeklyReminderForm({ editing, initialDay, groups, modules, close, done }: {
   editing: Reminder | null;
   initialDay: number;
   groups: { id: string; name: string }[];
+  modules: HomestayModule[];
   close: () => void;
   done: () => Promise<void>;
 }) {
@@ -780,18 +782,23 @@ function WeeklyReminderForm({ editing, initialDay, groups, close, done }: {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const next = nextWeeklyOccurrence(day, time, Date.now());
-  const group = editing
+  const [group, setGroup] = useState(() => editing
     ? (groups.find(item => item.id === editing.group_id)?.id ?? '')
-    : (groups.length === 1 ? groups[0].id : '');
+    : (groups.length === 1 ? groups[0].id : ''));
+  const [mentions, setMentions] = useState(editing?.mentions ?? []);
+  const members = (modules.find(item => item.group_id === group)?.members ?? [])
+    .filter(member => /^\d+@(?:s\.whatsapp\.net|lid)$/.test(member.sender));
+  const selected = mentions.filter(sender => members.some(member => member.sender === sender));
 
   return (
     <form aria-labelledby="reminder-title" method="post" action="/api/reminder" onSubmit={async event => {
       event.preventDefault();
-      const values = Object.fromEntries(new FormData(event.currentTarget));
+      const message = new FormData(event.currentTarget).get('message');
       setBusy(true);
       setError('');
       try {
-        await request('reminder', { ...values, moduleTag: weeklyHomestayTag, weeklyDay: day, id: editing?.id });
+        await request('reminder', { group, message, moduleTag: weeklyHomestayTag, weeklyDay: day,
+          weeklyTime: time, id: editing?.id, mentions: selected });
         await done();
       } catch (failure) {
         setError((failure as Error).message);
@@ -801,7 +808,7 @@ function WeeklyReminderForm({ editing, initialDay, groups, close, done }: {
     }}>
       {error && <p role="alert" className="alert">{error}</p>}
       <label>Grup tujuan
-        <select name="group" defaultValue={group} required>
+        <select name="group" value={group} onChange={event => { setGroup(event.target.value); setMentions([]); }} required>
           <option value="">Pilih grup aktif</option>
           {groups.map(item => <option key={item.id} value={item.id}>{item.name}</option>)}
         </select>
@@ -819,6 +826,29 @@ function WeeklyReminderForm({ editing, initialDay, groups, close, done }: {
       <label>Isi pesan
         <textarea name="message" defaultValue={editing?.message} required maxLength={4000} rows={4} />
       </label>
+      {group && (
+        <fieldset className="weekly-mentions">
+          <legend>Tag peserta WhatsApp (opsional)</legend>
+          {members.length ? (
+            <>
+              <p className="sub">Pilih hingga 20 peserta terdaftar. Tag ditambahkan di akhir pesan.</p>
+              {members.map(member => {
+                const checked = selected.includes(member.sender);
+                return (
+                  <label key={member.sender} className="check">
+                    <input type="checkbox" name="mention" value={member.sender} checked={checked}
+                      disabled={!checked && selected.length >= 20}
+                      onChange={event => setMentions(event.target.checked
+                        ? [...selected, member.sender] : selected.filter(sender => sender !== member.sender))} />
+                    {member.sender.endsWith('@lid') ? member.sender : '+' + member.sender.split('@')[0]}
+                    {member.owner ? ' · Penanggung jawab' : ''}
+                  </label>
+                );
+              })}
+            </>
+          ) : <p className="sub">Daftarkan peserta pada pengaturan grup Homestay agar bisa dipilih.</p>}
+        </fieldset>
+      )}
       {next !== null && <p className="notice">Jika diaktifkan sekarang, kirim {wibDateTime.format(next)} WIB.</p>}
       <div className="row-actions">
         <button type="button" onClick={close}>Batal</button>

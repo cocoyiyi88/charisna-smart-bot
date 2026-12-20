@@ -81,8 +81,14 @@ export async function deliver(db, provider, options = {}) {
       db.prepare("UPDATE queue SET status='waiting' WHERE id=? AND status='sending'").run(item.id);
       return;
     }
-    if (attachment) receipt = await provider.send(item.group_id,message,attachment);
-    else receipt = await provider.send(item.group_id,message);
+    const mentions=db.prepare(`SELECT m.sender FROM reminder_mentions m
+      JOIN homestay_members h ON h.sender=m.sender AND h.group_id=?
+      WHERE m.reminder_id=? ORDER BY m.sender`).all(item.group_id,item.reminder_id).map(row=>row.sender);
+    if (mentions.length) {
+      const tags=mentions.map(sender=>'@'+sender.split('@')[0]).join(' ');
+      receipt=await provider.send(item.group_id,message+'\n\n'+tags,attachment,{mentions});
+    } else if (attachment) receipt=await provider.send(item.group_id,message,attachment);
+    else receipt=await provider.send(item.group_id,message);
   } catch (error) {
     status = (error?.code === 'PAIRING_ONLY_BLOCKED' || error?.code === 'GLOBAL_PAUSE_ACTIVE') ? 'waiting' : 'uncertain';
   }

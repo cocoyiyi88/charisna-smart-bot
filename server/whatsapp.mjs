@@ -228,7 +228,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
         id:group.id, name:group.subject || group.id
       }));
     },
-    async send(id,text,attachment) {
+    async send(id,text,attachment,{mentions=[]}={}) {
       assertSendAllowed();
       assertNotPaused();
       if (!this.connected) throw new Error('WhatsApp terputus.');
@@ -239,6 +239,7 @@ export function createWhatsApp(directory, handleCommand, handlePhoto, options = 
       } else {
         payload={image:Buffer.from(attachment.content),mimetype:attachment.mime,caption:text};
       }
+      if (mentions.length) payload.mentions=mentions;
       return await sendGuarded(socket,id,payload);
     }
   };

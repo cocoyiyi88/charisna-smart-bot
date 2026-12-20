@@ -18,6 +18,7 @@ const operational={
   homestay_photos:'id,group_id,day,mime,content,created',
   template_meta:'template_id,category,favorite',
   reminder_meta:'reminder_id,skip_dates,module_tag',
+  reminder_mentions:'reminder_id,sender',
   automations:'id,name,enabled,trigger_type,trigger_config,conditions,action_type,action_config,cooldown_minutes,rate_limit_per_day,last_run_at,created_at,updated_at',
   automation_runs:'id,automation_id,ran_at,mode,status,detail,idempotency_key',
   automation_run_links:'run_id,reminder_id,queue_id,provider_msg_id'
@@ -39,7 +40,7 @@ export async function restoreOperations(db,backups,id,now=Date.now()) {
         if (table==='homestay_photos' && snapshot.schema===2) continue;
         if (table==='reminder_attachments' && snapshot.schema<4) continue;
         if (['template_meta','reminder_meta','automations','automation_runs','automation_run_links'].includes(table) && snapshot.schema<5) continue;
-        if (table==='automation_run_links' && !available.has('automation_run_links')) continue;
+        if (['automation_run_links','reminder_mentions'].includes(table) && !available.has(table)) continue;
         if (!available.has(table)) throw new Error('Backup tidak memiliki tabel yang dibutuhkan.');
         db.exec('INSERT INTO main.'+table+' ('+columns+') SELECT '+columns+' FROM recovery.'+table);
       }

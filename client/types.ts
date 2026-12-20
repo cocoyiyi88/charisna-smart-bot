@@ -17,6 +17,7 @@ export type Reminder = {
   active: number;
   skipDates?: string;
   moduleTag?: string;
+  mentions?: string[];
 };
 
 export type TemplateItem = {

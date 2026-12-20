@@ -402,3 +402,6 @@ dialog::backdrop { background: rgba(7, 11, 22, 0.72); overflow: hidden; overscro
 .weekly-day h3 { margin: 0; }
 .weekly-message { flex: 1; min-width: 0; width: 100%; }
 .weekly-message > strong { display: block; overflow-wrap: anywhere; }
+
+.weekly-mentions { min-width: 0; border: 1px solid var(--border); border-radius: var(--radius-sm); padding: 10px; }
+.weekly-mentions .check { overflow-wrap: anywhere; }

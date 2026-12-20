@@ -264,6 +264,7 @@ function WeeklyMessages({ reminders, groups, busy, openReminder, mutate }: Pick<
                           {item.active ? (groupActive ? 'Aktif' : 'Grup nonaktif') : 'Nonaktif'}
                         </span>
                         <p className="preview">{item.message}</p>
+                        {!!item.mentions?.length && <p className="sub">{item.mentions.length} peserta ditag</p>}
                         <p className="sub">
                           {item.active ? 'Jadwal berikutnya' : 'Jika diaktifkan, kirim'} {wibDateTime.format(next)} WIB
                         </p>

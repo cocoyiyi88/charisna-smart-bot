@@ -163,6 +163,11 @@ export function openStore(path) {
       skip_dates TEXT NOT NULL DEFAULT '[]',
       module_tag TEXT NOT NULL DEFAULT 'umum'
     );
+    CREATE TABLE IF NOT EXISTS reminder_mentions (
+      reminder_id INTEGER NOT NULL REFERENCES reminders(id) ON DELETE CASCADE,
+      sender TEXT NOT NULL,
+      PRIMARY KEY(reminder_id,sender)
+    );
     PRAGMA user_version = ${SCHEMA_VERSION};
     COMMIT;
   `);

@@ -82,10 +82,13 @@ test('loopback setup, session, guarded API, and backup', async () => {
     assert.equal((await call('reminder',{...weekly,group:'uji-mock@g.us'},cookie)).status,400);
     assert.equal((await call('reminder',{...weekly,weeklyTime:'24:00'},cookie)).status,400);
     assert.equal((await call('reminder',{...weekly,dynamic:true},cookie)).status,400);
-    assert.equal((await call('reminder',{...weekly,active:true},cookie)).status,200);
+    const taggedMember='62800000002@s.whatsapp.net';
+    assert.equal((await call('reminder',{...weekly,mentions:['62999999999@s.whatsapp.net']},cookie)).status,400);
+    assert.equal((await call('reminder',{...weekly,active:true,mentions:[taggedMember,taggedMember]},cookie)).status,200);
     assert.equal((await call('reminder',{...weekly,weeklyTime:'15:00',message:'Periksa sore'},cookie)).status,200);
     const [morning,afternoon]=(await weeklyReminders()).sort((a,b)=>a.title.localeCompare(b.title));
     assert.equal(morning.message,weekly.message);
+    assert.deepEqual(morning.mentions,[taggedMember]);
     for (const [item,time] of [[morning,'07:00'],[afternoon,'15:00']]) {
       const local=new Date(item.next_at+25_200_000);
       assert.equal(local.getUTCDay(),1);
@@ -105,6 +108,7 @@ test('loopback setup, session, guarded API, and backup', async () => {
     assert.equal((await call('reminder',{...weekly,id:morning.id,weeklyDay:0,weeklyTime:'08:30'},cookie)).status,200);
     const edited=(await weeklyReminders()).find(item=>item.id===morning.id);
     assert.equal(edited.active,0);
+    assert.deepEqual(edited.mentions,[]);
     const stale=new DatabaseSync(join(dir,'charisna.sqlite'));
     try {stale.prepare('UPDATE reminders SET next_at=? WHERE id=?').run(edited.next_at-14*86_400_000,morning.id);}
     finally {stale.close();}
@@ -118,6 +122,7 @@ test('loopback setup, session, guarded API, and backup', async () => {
     assert.equal((await call('export?format=csv')).status,401);
     assert.match(await (await call('export?format=csv',undefined,cookie)).text(),/Tanggal WIB/);
     assert.equal(typeof (await (await call('health')).json()).heartbeat,'number');
+    assert.equal((await call('reminder',{...weekly,id:morning.id,mentions:[taggedMember]},cookie)).status,200);
     assert.equal((await call('backup',{},cookie)).status,200);
     const backupId=(await (await call('dashboard',undefined,cookie)).json()).backupCatalog[0].created;
     assert.equal((await call('group',{id:settings.group,active:false},cookie)).status,200);
@@ -126,6 +131,7 @@ test('loopback setup, session, guarded API, and backup', async () => {
     const recovered=await (await call('dashboard',undefined,cookie)).json();
     assert.equal(recovered.groups.find(group=>group.id===settings.group).active,1);
     assert.equal(recovered.homestay[0].paused,1);
+    assert.deepEqual(recovered.reminders.find(item=>item.id===morning.id).mentions,[taggedMember]);
     assert.equal(recovered.reminders.find(item=>item.id===withTemplate.reminders[0].id).active,0);
     assert.equal((await call('homestay/status',{group:settings.group,paused:false},cookie)).status,200);
     assert.equal((await (await call('dashboard',undefined,cookie)).json()).homestay[0].paused,0);

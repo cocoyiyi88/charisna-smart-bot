@@ -264,7 +264,10 @@ async function api(req,res,path,local,url) {
         .map(account=>({...account,grants:db.prepare('SELECT group_id,permission FROM administrator_grants WHERE username=? ORDER BY group_id,permission').all(account.username)})),
       photos:taskPhotos(),
       templates:db.prepare('SELECT t.*, coalesce(m.category,\'Pengumuman\') AS category, coalesce(m.favorite,0) AS favorite FROM message_templates t LEFT JOIN template_meta m ON m.template_id=t.id ORDER BY favorite DESC, t.title').all(),
-      reminders:db.prepare('SELECT r.*,g.name AS group_name,a.name AS attachmentName,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic,coalesce(m.skip_dates,\'[]\') AS skipDates,coalesce(m.module_tag,\'umum\') AS moduleTag FROM reminders r JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_attachments a ON a.reminder_id=r.id LEFT JOIN reminder_meta m ON m.reminder_id=r.id ORDER BY r.next_at').all(),
+      reminders:db.prepare('SELECT r.*,g.name AS group_name,a.name AS attachmentName,EXISTS(SELECT 1 FROM dynamic_reminders t WHERE t.reminder_id=r.id) AS dynamic,coalesce(m.skip_dates,\'[]\') AS skipDates,coalesce(m.module_tag,\'umum\') AS moduleTag FROM reminders r JOIN groups g ON g.id=r.group_id LEFT JOIN reminder_attachments a ON a.reminder_id=r.id LEFT JOIN reminder_meta m ON m.reminder_id=r.id ORDER BY r.next_at').all()
+        .map(reminder=>({...reminder,mentions:reminder.moduleTag===weeklyHomestayTag
+          ?db.prepare(`SELECT m.sender FROM reminder_mentions m JOIN homestay_members h ON h.sender=m.sender
+              WHERE m.reminder_id=? AND h.group_id=? ORDER BY m.sender`).all(reminder.id,reminder.group_id).map(row=>row.sender):[]})),
       queue:db.prepare('SELECT q.*,r.title,r.message,g.id AS group_id,g.name AS group_name FROM queue q JOIN reminders r ON r.id=q.reminder_id JOIN groups g ON g.id=r.group_id ORDER BY q.due_at DESC LIMIT 200').all(),
       homestayQueue:db.prepare('SELECT q.*,g.name AS group_name FROM homestay_queue q JOIN groups g ON g.id=q.group_id ORDER BY q.id DESC LIMIT 100').all(),
       homestay:db.prepare('SELECT h.*,g.name FROM homestay_groups h JOIN groups g ON g.id=h.group_id ORDER BY g.name').all()
@@ -374,6 +377,14 @@ async function api(req,res,path,local,url) {
       const days=weekly ? 7 : Number(body.days);
       if (!Number.isSafeInteger(next) || next<=now || ![0,1,7,30].includes(days)) fail(400,'Pilih hari dan jam WIB atau waktu mendatang yang valid.');
       if (weekly && (body.dynamic===true || body.attachment || body.skipDates?.length)) fail(400,'Jadwal mingguan Homestay menerima pesan teks.');
+      const requestedMentions=body.mentions===undefined?[]:body.mentions;
+      if (!Array.isArray(requestedMentions) || requestedMentions.length>20 ||
+          requestedMentions.some(sender=>typeof sender!=='string' || !/^\d+@(?:s\.whatsapp\.net|lid)$/.test(sender))) {
+        fail(400,'Pilih maksimal 20 peserta WhatsApp yang valid.');
+      }
+      const mentions=[...new Set(requestedMentions)];
+      const registered=db.prepare('SELECT 1 FROM homestay_members WHERE group_id=? AND sender=?');
+      if (mentions.some(sender=>!weekly || !registered.get(group,sender))) fail(400,'Pilih peserta Homestay yang terdaftar pada grup tujuan.');
       const title=weekly ? `Homestay ${weekdayNames[body.weeklyDay]} ${body.weeklyTime} WIB` : clean(body.title,120);
       if (body.dynamic===true && invalidTokens(message).length) fail(400,'Pesan memuat variabel yang tidak didukung.');
       let reminderId=Number(body.id);
@@ -390,6 +401,11 @@ async function api(req,res,path,local,url) {
       const skipList = Array.isArray(body.skipDates) ? body.skipDates.filter(d => /^\d{4}-\d{2}-\d{2}$/.test(String(d))).slice(0, 60) : [];
       db.prepare('INSERT INTO reminder_meta(reminder_id,skip_dates,module_tag) VALUES (?,?,?) ON CONFLICT(reminder_id) DO UPDATE SET skip_dates=excluded.skip_dates, module_tag=excluded.module_tag')
         .run(reminderId, JSON.stringify(skipList), moduleTag);
+      if (weekly) {
+        db.prepare('DELETE FROM reminder_mentions WHERE reminder_id=?').run(reminderId);
+        const insertMention=db.prepare('INSERT INTO reminder_mentions(reminder_id,sender) VALUES (?,?)');
+        for (const sender of mentions) insertMention.run(reminderId,sender);
+      }
       if (body.attachment && typeof body.attachment==='object') saveAttachment(db,reminderId,body.attachment);
       else if (body.removeAttachment===true) db.prepare('DELETE FROM reminder_attachments WHERE reminder_id=?').run(reminderId);
       audit('Pengingat disimpan nonaktif', title);
@@ -413,6 +429,9 @@ async function api(req,res,path,local,url) {
           db.prepare('INSERT OR IGNORE INTO dynamic_reminders VALUES (?)').run(newId);
         }
         if (meta) db.prepare('INSERT OR IGNORE INTO reminder_meta VALUES (?,?,?)').run(newId,meta.skip_dates,meta.module_tag);
+        if (meta?.module_tag===weeklyHomestayTag) {
+          db.prepare('INSERT INTO reminder_mentions SELECT ?,sender FROM reminder_mentions WHERE reminder_id=?').run(newId,source.id);
+        }
         const att=db.prepare('SELECT mime,name,content FROM reminder_attachments WHERE reminder_id=?').get(source.id);
         if (att) db.prepare('INSERT INTO reminder_attachments VALUES (?,?,?,?)').run(newId,att.mime,att.name,att.content);
         audit('Pengingat diduplikasi',copyTitle);
