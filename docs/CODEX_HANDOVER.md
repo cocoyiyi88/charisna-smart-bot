@@ -1,5 +1,25 @@
 # CODEX LAPTOP → CODEX PC HANDOVER REPORT
 
+## Perbaikan tampilan Homestay di HP — 20 Desember 2026 WIB
+
+- Kandidat `ef34bc4` menyertakan isi pesan, jam WIB, dan tag peserta dari `c7249ad`. Empat kartu yang sebelumnya dipaksa dalam satu baris kini mengikuti lebar layar. Lebar 355 piksel memakai dua kolom dengan teks membungkus. Breadcrumb yang mengulang judul disembunyikan pada layar kecil.
+- Pesan koneksi dashboard memakai bahasa Indonesia, menyediakan Muat ulang, dan hilang ketika pembacaan dashboard sukses. Kesalahan formulir tetap ditampilkan terpisah.
+- Uji browser mock mereproduksi empat kolom dan tiga keterangan terpotong sebelum perbaikan. Setelah perbaikan, 320, 355, 390, 768 dan 1.440 piksel lulus tanpa overflow horizontal atau teks kartu terpotong. Gangguan server diinjeksikan melalui browser dan pemulihan lulus. Pada 355 piksel editor jadwal memuat tag yang tersimpan. Tangkapan layar berada di folder verifikasi privat laptop.
+- Lint, typecheck, build, dan regresi 44/44 lulus sebelum penyesuaian CSS breadcrumb. Build dan uji browser ulang setelah penyesuaian lulus. Smoke HTTP 1/1 pada payload terbaru lulus. Rehearsal upgrade, rollback, dan membuka ulang kandidat dari installer juga lulus pada skema 5. Tag dan status nonaktif tetap tersimpan. Soak 24 jam mock build ini dimulai 20 Desember pukul 20.13.20 WIB, dengan perkiraan selesai 21 Desember pukul 20.13.20 WIB. SHA-256 payload EXE `57626ec66ec78c5dbc3f291bb3fbe63d391e253cfc12d96e74b9fa345aaae649` dan app.asar `92c50721dcd63a70f6de195dd80dd1a6df57b3de9b911f73ef4c631ea0f47250`.
+
+> Shion, periksa tangkapan layar mock 355 piksel, uji pemulihan koneksi, opsi isi pesan/jam/tag, dan bukti paket/soak sesuai commit kandidat terbaru. Produksi masih berjalan pada paket sebelumnya.
+
+
+## Tag peserta pada jadwal Homestay — 20 Desember 2026 WIB
+
+- Kandidat aplikasi `c7249ad03f938b8f0ffd29c3ba607fde352ea74d` pada `feature/homestay-weekly-schedule`, berbasis `d7f4615`. Formulir Homestay menyediakan isi pesan multiline, hari, jam WIB, grup aktif, dan pilihan hingga 20 peserta terdaftar. Pilihan tag dikosongkan saat grup diganti. Simpan dan edit menghasilkan jadwal nonaktif.
+- Antrean revalidasi peserta terhadap grup saat pengiriman. Provider mengirim teks dan metadata mention ke satu grup tujuan. Tabel tambahan kompatibel skema 5. Pemulihan menerima snapshot lama tanpa tabel tersebut. Salinan jadwal tetap nonaktif.
+- Lint, typecheck, build, dan 44/44 regresi lulus. Uji HTTP memeriksa peserta di luar grup, duplikasi pilihan, serta backup/restore. Uji scheduler menggunakan stub Baileys dan memeriksa payload aktual setelah membuka ulang SQLite. Browser mock memeriksa pilihan dua peserta, perubahan grup, edit, lebar 360 piksel, dan nol panggilan kirim dari draf.
+- Produksi masih menyediakan paket lama. Soak Stable paket `850b1dd` berjalan di folder terpisah dengan payloadnya sendiri. Smoke HTTP pada paket kandidat dan rehearsal NSIS skema 5 lulus. Rehearsal mencocokkan payload installer, mempertahankan akun, grup, checklist, sesi fixture, jadwal nonaktif dan tag setelah membuka ulang kandidat. Soak mock kandidat tag dimulai 20 Desember pukul 20.07.15 WIB pada port terpisah 58817. Perkiraan selesai 21 Desember pukul 20.07.15 WIB.
+
+> Shion, review commit c7249ad dan pastikan pemilihan tag terbatas pada peserta grup tujuan, peserta yang sudah dihapus disaring saat kirim, dan draf tidak memicu pengiriman. Cocokkan paket dan soak dengan commit ini sebelum verifikasi produksi. Owner mengisi dan mengaktifkan jadwal melalui dashboard.
+
+
 ## Jadwal pesan mingguan Homestay — 13 Desember 2026 WIB
 
 **A. Identitas.** Charisna Smart Bot v1.1.0. Checkout fitur terisolasi pada `feature/homestay-weekly-schedule`; baseline `d2c3902b553d61e335d7086eefffc734c1c1e594`, commit aplikasi kandidat `850b1dd799738d3eb5d1e3774c4424c9cf087f3d`. Branch fitur lokal. Remote publik `cocoyiyi88/charisna-smart-bot`. Produksi memakai paket v1.1.0 yang sudah terpasang dari freeze `533504e`, dengan hash terpasang yang cocok dengan bukti sebelumnya.

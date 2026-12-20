@@ -237,3 +237,17 @@ Bukti asli di `%LOCALAPPDATA%/CharisnaSmartBot-Remote/phase8-20261211-001943`. F
 - **PASS** smoke HTTP Electron terkemas 1/1. Smoke watchdog 80,005 detik mencatat 26/26 sampel, satu restart terencana, enam pengiriman simulasi, nol gagal/missed/duplikasi/salah sasaran dan SQLite skema 5 `ok` dengan nol FK.
 - **PASS** rehearsal payload NSIS lama → kandidat → lama di database mock skema 5. Login Owner, grup, pengingat, checklist, sesi fixture, integritas SQLite, dan draf baru nonaktif tetap utuh. Hash EXE serta app.asar dari installer cocok dengan payload yang diuji. Rehearsal memakai ekstraksi payload.
 - **BLOCKED** pemasangan produksi. Soak 24 jam paket sebelumnya masih berjalan dan checkpoint mencatat tick 1.014 unavailable diikuti perubahan PID worker pada tick 1.015. Aturan runner mensyaratkan nol sampel gagal. Backup pra-pasang aktual dan verifikasi HTTPS dari PC pusat setelah pemasangan masih terbuka. RC.1 dan Stable tetap HOLD.
+
+## Tag peserta WhatsApp pada jadwal mingguan Homestay
+
+- **PASS** lint, typecheck, build dan 44/44 regresi pada commit aplikasi `c7249ad03f938b8f0ffd29c3ba607fde352ea74d`.
+- **PASS** mock browser untuk isi multiline, jam WIB, dua pilihan tag, pengosongan pilihan saat grup berubah, persistensi edit, dan nol kirim saat menyimpan nonaktif. Dialog lulus pemeriksaan overflow pada lebar 360 piksel.
+- **PASS** uji scheduler setelah SQLite dibuka ulang. Stub Baileys menerima teks dan metadata tag untuk peserta yang sah. Peserta luar grup atau yang sudah dihapus disaring dan setiap pengiriman fixture terjadi sekali.
+- **PASS** smoke HTTP paket Windows 1/1 dan rehearsal payload NSIS upgrade serta rollback pada skema 5. Kandidat dapat dibuka kembali dengan tag yang tersimpan dan draf tetap nonaktif. Restore diuji melalui HTTP.
+- **RUNNING** soak mock 24 jam kandidat tag. Bukti awal cocok dengan hash payload. Verifikasi produksi dan publikasi Stable menunggu hasil akhir.
+
+## Tampilan Homestay di HP
+
+- Reproduksi pada lebar 355 piksel menemukan empat kolom dan tiga keterangan kartu terpotong.
+- Build terbaru lulus pemeriksaan Playwright pada 320, 355, 390, 768 dan 1.440 piksel. Pada 355 piksel kartu tersusun dua kolom, teks membungkus, dan editor menampilkan tag tersimpan. Gagal fetch yang disimulasikan menghasilkan pesan bahasa Indonesia dan pulih setelah Muat ulang.
+- Payload Windows build `ef34bc474465fc3fbd1b87cf07eb280530d6c136` lulus smoke HTTP. Soak mock Stable untuk payload ini berjalan mulai 20.13 WIB.
