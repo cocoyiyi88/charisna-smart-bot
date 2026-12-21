@@ -5,7 +5,7 @@ import { createRoot } from 'react-dom/client';
 import {
   Activity, Bell, Blocks, CalendarDays, ChevronLeft, ChevronRight, Database,
   FileText, Home, LayoutDashboard, LogOut, Mail, Menu, Monitor, Moon,
-  PackageCheck, Plus, Search, ShieldCheck, Smartphone, Sun, Workflow
+  PackageCheck, Plus, Search, ShieldCheck, Smartphone, Sun, Workflow, X
 } from 'lucide-react';
 import './style.css';
 import {
@@ -87,12 +87,15 @@ function App() {
   const [durationDays, setDurationDays] = useState(90);
 
   const dialog = useRef<HTMLDialogElement>(null);
+  const menuDialog = useRef<HTMLDialogElement>(null);
+  const menuTrigger = useRef<HTMLButtonElement>(null);
+  const pageHeading = useRef<HTMLHeadingElement>(null);
   const errorRef = useRef<HTMLParagraphElement>(null);
   const toastId = useRef(0);
 
   function pushToast(tone: ToastMessage['tone'], text: string) {
     const id = ++toastId.current;
-    setToasts(prev => [...prev.slice(-3), { id, tone, text }]);
+    setToasts(prev => [...prev.slice(-1), { id, tone, text }]);
     setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 4200);
   }
 
@@ -186,10 +189,37 @@ function App() {
   }
 
   function navigate(next: PageId) {
-    setPage(next);
-    setMenu(false);
+    menuDialog.current?.close();
     setError('');
+    if (next === page) return;
+    setPage(next);
+    window.scrollTo(0, 0);
+    requestAnimationFrame(() => pageHeading.current?.focus({ preventScroll: true }));
   }
+
+  function openNavigation() {
+    if (menuDialog.current && !menuDialog.current.open) {
+      menuTrigger.current?.focus({ preventScroll: true });
+      menuDialog.current.showModal();
+      setMenu(true);
+    }
+  }
+
+  function logoutOwner() {
+    menuDialog.current?.close();
+    void perform(async () => {
+      await request('logout', {});
+      setData(undefined);
+      await check();
+    });
+  }
+
+  useEffect(() => {
+    const desktop = window.matchMedia('(min-width: 901px)');
+    const closeDrawer = () => { if (desktop.matches) menuDialog.current?.close(); };
+    desktop.addEventListener('change', closeDrawer);
+    return () => desktop.removeEventListener('change', closeDrawer);
+  }, []);
 
   function openReminder(item: Reminder | null, day?: number) {
     setEditing(item);
@@ -310,12 +340,44 @@ function App() {
   }
 
   const pageMeta = NAV_GROUPS.flatMap(g => g.items).find(i => i.id === page);
+  const mobilePages: [PageId, string][] = [
+    ['Ringkasan', 'Overview'], ['Homestay', 'Homestay'], ['Kalender', 'Jadwal'], ['Pesan', 'Pesan']
+  ];
+  const navigation = (
+        <nav aria-label="Navigasi utama">
+          {NAV_GROUPS.map(group => (
+            <div key={group.group} className="nav-group">
+              <div className="nav-group-label">{group.group}</div>
+              {group.items.map(item => {
+                const Icon = PAGE_ICONS[item.id];
+                const waDot = item.id === 'WhatsApp' && data ? (data.whatsapp === 'connected' ? 'good' : 'warn') : null;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    aria-current={page === item.id ? 'page' : undefined}
+                    onClick={() => navigate(item.id)}
+                    aria-label={item.label}
+                    title={item.label}
+                  >
+                    <Icon size={17} />
+                    <span className="nav-label">{item.label}</span>
+                    {waDot && <span className={`nav-dot ${waDot}`} />}
+                    {item.id === 'Notifikasi' && unreadNotifs > 0 && (
+                      <span className="nav-badge danger">{unreadNotifs}</span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
+        </nav>
+  );
 
   return (
     <div className={collapsed ? 'app collapsed' : 'app'}>
-      <div className={menu ? 'drawer-backdrop open' : 'drawer-backdrop'} onClick={() => setMenu(false)} />
-
-      <aside className={menu ? 'sidebar open' : 'sidebar'} id="navigation" aria-label="Navigasi samping">
+      <a className="skip-content" href="#workspace-content">Langsung ke konten</a>
+      <aside className="sidebar" aria-label="Navigasi samping">
         <div className="sidebar-top">
           <div className="brand">
             <span className="mark">CS</span>
@@ -334,33 +396,7 @@ function App() {
           </button>
         </div>
 
-        <nav aria-label="Navigasi utama">
-          {NAV_GROUPS.map(group => (
-            <div key={group.group} className="nav-group">
-              <div className="nav-group-label">{group.group}</div>
-              {group.items.map(item => {
-                const Icon = PAGE_ICONS[item.id];
-                const waDot = item.id === 'WhatsApp' && data ? (data.whatsapp === 'connected' ? 'good' : 'warn') : null;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    aria-current={page === item.id ? 'page' : undefined}
-                    onClick={() => navigate(item.id)}
-                    title={item.label}
-                  >
-                    <Icon size={17} />
-                    <span className="nav-label">{item.label}</span>
-                    {waDot && <span className={`nav-dot ${waDot}`} />}
-                    {item.id === 'Notifikasi' && unreadNotifs > 0 && (
-                      <span className="nav-badge danger">{unreadNotifs}</span>
-                    )}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
+        {navigation}
 
         <div className="sidebar-foot">
           <div className="sidebar-foot-meta">
@@ -382,16 +418,7 @@ function App() {
       <div className="workspace">
         <header className="topbar">
           <div className="topbar-left">
-            <button
-              type="button"
-              className="mobile-menu icon-btn"
-              aria-controls="navigation"
-              aria-expanded={menu}
-              aria-label="Buka menu navigasi"
-              onClick={() => setMenu(!menu)}
-            >
-              <Menu size={18} />
-            </button>
+            <span className="compact-brand">Charisna</span>
             <div className="breadcrumb" aria-label="Breadcrumb">
               <span className="crumb-root">Charisna</span>
               <span className="crumb-root">/</span>
@@ -423,11 +450,13 @@ function App() {
             {data && (
               <button
                 type="button"
-                className={`status ${data.whatsapp === 'connected' ? 'good' : 'warn'}`}
+                className={`status topbar-wa ${data.whatsapp === 'connected' ? 'good' : 'warn'}`}
                 onClick={() => navigate('WhatsApp')}
                 title="Status WhatsApp"
+                aria-label={`WhatsApp: ${connectionLabel[data.whatsapp] || data.whatsapp}`}
               >
-                <span className="pulse-dot" /> {connectionLabel[data.whatsapp] || data.whatsapp}
+                <Smartphone size={15} className="topbar-wa-icon" aria-hidden="true" />
+                <span className="pulse-dot" /> <span className="topbar-wa-label">{connectionLabel[data.whatsapp] || data.whatsapp}</span>
               </button>
             )}
             <button
@@ -441,7 +470,7 @@ function App() {
             </button>
             <button
               type="button"
-              className="icon-btn"
+              className="icon-btn topbar-theme"
               aria-label={`Tema: ${themeMode}`}
               title={`Tema: ${themeMode} (klik untuk ganti)`}
               onClick={cycleTheme}
@@ -453,18 +482,14 @@ function App() {
               className="sm-btn logout-btn"
               aria-label="Keluar"
               disabled={busy}
-              onClick={() => void perform(async () => {
-                await request('logout', {});
-                setData(undefined);
-                await check();
-              })}
+              onClick={logoutOwner}
             >
               <LogOut size={15} /> <span className="logout-label">Keluar</span>
             </button>
           </div>
         </header>
 
-        <main>
+        <main id="workspace-content" tabIndex={-1}>
           <div className="page-head">
             <div>
               <p className="eyebrow">
@@ -474,19 +499,13 @@ function App() {
                 {data?.diagnostics.pairingOnly && <span className="status warn">Pairing Only — Pengiriman Diblokir</span>}
                 {data?.globalPause && <span className="status danger">Jeda Global Aktif</span>}
               </p>
-              <h1>{pageMeta?.label || page}</h1>
+              <h1 ref={pageHeading} tabIndex={-1}>{pageMeta?.label || page}</h1>
             </div>
-            <div className="section-actions">
-              {['Ringkasan', 'Kalender', 'Pesan'].includes(page) && (
-                <button
-                  type="button"
-                  className="primary"
-                  onClick={() => (activeGroups.length ? openReminder(null) : navigate('WhatsApp'))}
-                >
-                  <Plus size={16} /> {activeGroups.length ? 'Tambah pengingat' : 'Kelola grup'}
-                </button>
-              )}
-            </div>
+            {page === 'Pesan' && (
+              <button type="button" className="primary" onClick={() => (activeGroups.length ? openReminder(null) : navigate('WhatsApp'))}>
+                <Plus size={16} /> {activeGroups.length ? 'Tambah pengingat' : 'Kelola grup'}
+              </button>
+            )}
           </div>
 
           {alertEl}
@@ -536,7 +555,7 @@ function App() {
                   groups={data.groups}
                   holidays={data.holidays}
                   busy={busy}
-                  onNewReminder={() => openReminder(null)}
+                  onNewReminder={() => (activeGroups.length ? openReminder(null) : navigate('WhatsApp'))}
                   onEditReminder={openReminder}
                   mutate={mutate}
                 />
@@ -621,15 +640,7 @@ function App() {
       </div>
 
       <nav className="mobile-bottom-nav" aria-label="Menu cepat mobile">
-        {(
-          [
-            ['Ringkasan', 'Overview'],
-            ['WhatsApp', 'WhatsApp'],
-            ['Pesan', 'Pesan'],
-            ['Homestay', 'Homestay'],
-            ['Monitor', 'Monitor']
-          ] as [PageId, string][]
-        ).map(([id, label]) => {
+        {mobilePages.map(([id, label]) => {
           const Icon = PAGE_ICONS[id];
           return (
             <button key={id} type="button" aria-current={page === id ? 'page' : undefined} onClick={() => navigate(id)}>
@@ -638,7 +649,39 @@ function App() {
             </button>
           );
         })}
+        <button ref={menuTrigger} type="button" onClick={openNavigation} aria-controls="navigation-mobile" aria-expanded={menu}
+          aria-current={!mobilePages.some(([id]) => page === id) ? 'page' : undefined}>
+          <Menu size={18} />
+          <span>Menu</span>
+        </button>
       </nav>
+
+      <dialog id="navigation-mobile" ref={menuDialog} className="navigation-drawer" aria-labelledby="menu-title"
+        onClose={() => setMenu(false)}
+        onClick={event => { if (event.target === event.currentTarget) menuDialog.current?.close(); }}>
+        <div className="drawer-content">
+          <div className="drawer-heading">
+            <div className="brand">
+              <span className="mark" aria-hidden="true">CS</span>
+              <div className="brand-text">
+                <h2 id="menu-title">Charisna Smart Bot</h2>
+                <span>v{version} · {session.mode === 'mock' ? 'Mock' : 'Produksi'}</span>
+              </div>
+            </div>
+            <button type="button" className="collapse-btn" aria-label="Tutup menu navigasi" onClick={() => menuDialog.current?.close()}>
+              <X size={18} />
+            </button>
+          </div>
+          {navigation}
+          <div className="drawer-account">
+            <button type="button" onClick={cycleTheme} aria-label={`Tema: ${themeMode}`}>
+              {themeMode === 'dark' ? <Moon size={16} /> : themeMode === 'light' ? <Sun size={16} /> : <Monitor size={16} />}
+              Tema
+            </button>
+            <button type="button" onClick={logoutOwner} disabled={busy}><LogOut size={16} /> Keluar</button>
+          </div>
+        </div>
+      </dialog>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} onNavigate={navigate} />
 

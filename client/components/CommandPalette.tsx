@@ -37,6 +37,7 @@ export function CommandPalette({
     if (!trimmed) {
       setResults([
         { kind: 'Halaman', title: 'Overview', subtitle: 'KPI, grafik & tindakan cepat', page: 'Ringkasan', id: 'Ringkasan' },
+        { kind: 'Halaman', title: 'Homestay', subtitle: 'Checklist, pengingat & riwayat pekerjaan', page: 'Homestay', id: 'Homestay' },
         { kind: 'Halaman', title: 'WhatsApp Center', subtitle: 'Status koneksi, grup & jeda global', page: 'WhatsApp', id: 'WhatsApp' },
         { kind: 'Halaman', title: 'Automation Studio', subtitle: 'Builder WHEN → IF → THEN & dry run', page: 'Automation', id: 'Automation' },
         { kind: 'Halaman', title: 'Smart Scheduler', subtitle: 'Kalender WIB, jadwal & skip date', page: 'Kalender', id: 'Kalender' },

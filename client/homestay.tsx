@@ -1,13 +1,17 @@
-import React, { useState } from 'react';
+import React, { useRef, useState } from 'react';
 import { Download } from 'lucide-react';
 import { advanceWeeklyOccurrence, weekdayNames, weeklyHomestayTag, weeklySlot } from '../server/weekly-schedule.mjs';
 import { parseJsonSafe, wibDateTime } from './api';
 import type { HomestayDailyPlan, HomestayModule, Reminder } from './types';
 import { HomestayChecklistEditor } from './homestay-checklist-editor';
+import { homestayWeekdays } from '../server/homestay-checklist.mjs';
 import { TaskPhotos, type Photo, type Task } from './task-photos';
 
 type Group = { id: string; name: string; active: number };
 type Holiday = { group_id: string; day: string };
+const homestaySections = [
+  ['checklist', 'Checklist'], ['pengingat', 'Pengingat'], ['riwayat', 'Riwayat'], ['pengaturan', 'Pengaturan']
+] as const;
 type Props = {
   groups: Group[];
   reminders: Reminder[];
@@ -28,7 +32,10 @@ function formatJid(sender: string) {
 }
 
 export function Homestay({ groups, reminders, openReminder, modules, tasks, holidays, photos, upload, saveChecklist, busy, mutate }: Props) {
+  const [section, setSection] = useState<(typeof homestaySections)[number][0]>('checklist');
+  const sectionAnchor = useRef<HTMLDivElement>(null);
   const [filter, setFilter] = useState('');
+  const [historyLimit, setHistoryLimit] = useState(15);
   const [editingDefault, setEditingDefault] = useState<string | null>(null);
   const [group, setGroup] = useState('');
   const [owner, setOwner] = useState('');
@@ -54,7 +61,19 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
   }
 
   return (
-    <>
+    <div className="homestay">
+      <div ref={sectionAnchor} className="homestay-anchor" />
+      <nav className="homestay-nav" aria-label="Bagian Homestay">
+        {homestaySections.map(([id, label]) => (
+          <button key={id} type="button" aria-controls={`homestay-${id}`} aria-pressed={section === id} onClick={() => {
+            if (id === section) return;
+            setSection(id);
+            sectionAnchor.current?.scrollIntoView({block:'start'});
+          }}>{label}</button>
+        ))}
+      </nav>
+      <div id="homestay-checklist" className="homestay-view" hidden={section !== 'checklist'}>
+      <HomestayChecklistEditor modules={modules} busy={busy} save={saveChecklist} />
       <section className="kpi-grid homestay-kpis" aria-label="Ringkasan Homestay">
         <div className="kpi-card">
           <div className="kpi-top"><span>Checklist hari ini</span></div>
@@ -78,8 +97,9 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
         </div>
       </section>
 
-      <HomestayChecklistEditor modules={modules} busy={busy} save={saveChecklist} />
+      </div>
 
+      <div id="homestay-pengingat" className="homestay-view" hidden={section !== 'pengingat'}>
       <section className="panel" aria-labelledby="default-homestay-reminders">
         <h2 id="default-homestay-reminders">Jadwal pengingat bawaan</h2>
         <p className="sub">Edit jam dan pembuka pesan. Jika pesan lama sudah masuk antrean, perubahan berlaku mulai hari jadwal berikutnya. Checklist serta riwayat pekerjaan tetap tersimpan.</p>
@@ -141,8 +161,9 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
       </section>
 
       <WeeklyMessages reminders={reminders} groups={groups} busy={busy} openReminder={openReminder} mutate={mutate} />
+      </div>
 
-      <div className="overview">
+      <div id="homestay-riwayat" className="homestay-view" hidden={section !== 'riwayat'}>
         <section className="panel">
           <div className="section-head">
             <h2>Riwayat & Checklist Kebersihan</h2>
@@ -157,20 +178,23 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
           </div>
           <label className="filter" style={{ marginBottom: 12 }}>
             Grup
-            <select value={filter} onChange={event => setFilter(event.target.value)}>
+            <select value={filter} onChange={event => {
+              setFilter(event.target.value);
+              setHistoryLimit(15);
+            }}>
               <option value="">Semua grup Homestay</option>
               {modules.map(module => <option key={module.group_id} value={module.group_id}>{module.name}</option>)}
             </select>
           </label>
           <ul className="rows">
-            {filteredTasks.map(task => (
+            {filteredTasks.slice(0, historyLimit).map(task => (
               <li key={task.group_id + task.day}>
                 <details style={{ width: '100%' }}>
                   <summary>
                     <strong>{task.title}</strong> · {task.day} · <span className={`status ${task.status === 'selesai' ? 'good' : 'warn'}`}>{task.status}</span>
                   </summary>
                   <p className="sub">{task.name}</p>
-                  <ol>{(JSON.parse(task.checklist) as string[]).map(item => <li key={item}>{item}</li>)}</ol>
+                  <ol>{parseJsonSafe<string[]>(task.checklist, []).map((item,index) => <li key={index}>{item}</li>)}</ol>
                   <TaskPhotos
                     task={task}
                     photos={photos.filter(photo => photo.group_id === task.group_id && photo.day === task.day)}
@@ -182,8 +206,13 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
             ))}
           </ul>
           {!filteredTasks.length && <p className="empty">Belum ada pekerjaan tercatat.</p>}
+          {filteredTasks.length > historyLimit && (
+            <button type="button" onClick={() => setHistoryLimit(limit => limit + 15)}>Tampilkan 15 pekerjaan berikutnya</button>
+          )}
         </section>
+      </div>
 
+      <div id="homestay-pengaturan" className="homestay-view" hidden={section !== 'pengaturan'}>
         <section className="panel">
           <h2>Aktifkan Modul & Peserta</h2>
           <p className="sub">Perintah !selesai membatalkan pengingat lanjutan untuk checklist hari itu.</p>
@@ -193,13 +222,13 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
                 const registered = module.members ?? [];
                 return (
                   <li key={module.group_id}>
-                    <div>
+                    <div className="weekly-message">
                       <strong>{module.name}</strong> · <span className={`status ${module.paused ? 'warn' : 'good'}`}>{module.paused ? 'Dijeda' : 'Aktif'}</span>
                       {registered.length > 0 && (
                         <div className="muted" style={{ fontSize: '0.82rem', marginTop: 4 }}>
                           {registered.map(member => (
                             <div key={member.sender}>
-                              {member.owner ? 'Owner' : 'Operator'}: {formatJid(member.sender)} · Grup {module.name}
+                              {member.owner ? 'Owner' : 'Operator'}: {formatJid(member.sender)}
                             </div>
                           ))}
                         </div>
@@ -287,30 +316,37 @@ export function Homestay({ groups, reminders, openReminder, modules, tasks, holi
           )}
         </section>
       </div>
-    </>
+    </div>
   );
 }
 
 function WeeklyMessages({ reminders, groups, busy, openReminder, mutate }: Pick<Props, 'reminders' | 'groups' | 'busy' | 'openReminder' | 'mutate'>) {
+  const [weekday, setWeekday] = useState<number | null>(null);
   const activeGroups = new Set(groups.filter(group => group.active).map(group => group.id));
   const entries = reminders
     .filter(item => item.moduleTag === weeklyHomestayTag)
     .map(item => ({ item, slot: weeklySlot(item.next_at) }))
     .sort((left, right) => left.slot.time.localeCompare(right.slot.time));
   const now = Date.now();
+  const day = weekday ?? entries[0]?.slot.day ?? new Date(now + 7 * 3600000).getUTCDay();
+  const entriesForDay = entries.filter(entry => entry.slot.day === day);
 
   return (
     <section className="panel" aria-labelledby="weekly-messages">
       <h2 id="weekly-messages">Jadwal pesan mingguan</h2>
       <p className="sub">Jadwal tambahan berulang tiap minggu. Simpan nonaktif, lalu pilih Aktifkan saat siap.</p>
       {!activeGroups.size && <p className="sub">Aktifkan grup tujuan untuk menambah jadwal.</p>}
-      {[1, 2, 3, 4, 5, 6, 0].map(day => {
-        const entriesForDay = entries.filter(entry => entry.slot.day === day);
-        return (
-          <section key={day} className="weekly-day" aria-labelledby={`weekly-day-${day}`}>
-            <div className="section-head">
-              <h3 id={`weekly-day-${day}`}>{weekdayNames[day]}</h3>
-              <button type="button" disabled={busy || !activeGroups.size} aria-label={`Tambah jadwal ${weekdayNames[day]}`}
+          <div className="weekly-day">
+            <div className="weekly-controls">
+              <label>Hari pengiriman
+                <select value={day} onChange={event => setWeekday(Number(event.target.value))}>
+                  {homestayWeekdays.map(value => {
+                    const count = entries.filter(entry => entry.slot.day === value).length;
+                    return <option key={value} value={value}>{weekdayNames[value]}{count ? ` · ${count} jadwal` : ''}</option>;
+                  })}
+                </select>
+              </label>
+              <button type="button" className="primary" disabled={busy || !activeGroups.size} aria-label={`Tambah jadwal ${weekdayNames[day]}`}
                 onClick={() => openReminder(null, day)}>
                 Tambah jadwal
               </button>
@@ -353,10 +389,8 @@ function WeeklyMessages({ reminders, groups, busy, openReminder, mutate }: Pick<
                   );
                 })}
               </ul>
-            ) : <p className="sub">Belum ada jadwal tambahan.</p>}
-          </section>
-        );
-      })}
+            ) : <p className="sub">Belum ada jadwal tambahan untuk {weekdayNames[day]}.</p>}
+          </div>
     </section>
   );
 }

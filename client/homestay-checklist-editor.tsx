@@ -41,6 +41,7 @@ function ChecklistDay({ group, plan, busy, save }: { group: HomestayModule; plan
   const [rows, setRows] = useState(() => plan.items.map((text, id) => ({ id, text })));
   const nextId = useRef(rows.length);
   const pendingFocus = useRef<number | null>(null);
+  const previewHeading = useRef<HTMLHeadingElement>(null);
   const [previewKind, setPreviewKind] = useState('');
   const [status, setStatus] = useState<{ error: boolean; message: string }>();
   const [saving, setSaving] = useState(false);
@@ -75,6 +76,10 @@ function ChecklistDay({ group, plan, busy, save }: { group: HomestayModule; plan
       setSaving(false);
     }
   }}>
+    <button type="button" className="checklist-preview-link" onClick={() => {
+      previewHeading.current?.scrollIntoView({ block: 'start' });
+      previewHeading.current?.focus({ preventScroll: true });
+    }}>Lihat pratinjau</button>
     <div className="checklist-editor">
       <div className="checklist-editor-fields">
         <label>Judul checklist
@@ -83,7 +88,7 @@ function ChecklistDay({ group, plan, busy, save }: { group: HomestayModule; plan
         <ol className="checklist-task-list">
           {rows.map((row, index) => <li key={row.id}>
             <label>Tugas {index + 1}
-              <input required maxLength={homestayTaskLength} value={row.text}
+              <textarea className="checklist-task-input" rows={1} required maxLength={homestayTaskLength} value={row.text}
                 ref={input => {
                   if (input && pendingFocus.current === row.id) {
                     pendingFocus.current = null;
@@ -91,7 +96,7 @@ function ChecklistDay({ group, plan, busy, save }: { group: HomestayModule; plan
                   }
                 }}
                 onChange={event => {
-                  const text = event.target.value;
+                  const text = event.target.value.replace(/[\r\n]+/g, ' ');
                   setRows(current => current.map(item => item.id === row.id ? { ...item, text } : item));
                 }} />
             </label>
@@ -106,7 +111,7 @@ function ChecklistDay({ group, plan, busy, save }: { group: HomestayModule; plan
         }}>Tambah tugas</button>
       </div>
       <div className="checklist-preview">
-        <h3>Pratinjau WhatsApp</h3>
+        <h3 ref={previewHeading} tabIndex={-1}>Pratinjau WhatsApp</h3>
         <label>Jenis pesan
           <select value={previewKind} onChange={event => setPreviewKind(event.target.value)}>
             <option value="">Balasan !tugas</option>

@@ -64,8 +64,8 @@ export function SmartSchedulerPage({
       <section className="panel" style={{ marginBottom: 16 }}>
         <div className="section-head">
           <h2><CalendarDays size={18} style={{ verticalAlign: 'text-bottom' }} /> Smart Scheduler (WIB)</h2>
-          <button type="button" className="primary" onClick={onNewReminder} disabled={!activeGroups.size}>
-            <Plus size={16} /> Tambah jadwal
+          <button type="button" className="primary" onClick={onNewReminder}>
+            <Plus size={16} /> {activeGroups.size ? 'Tambah jadwal' : 'Kelola grup'}
           </button>
         </div>
 
@@ -98,6 +98,7 @@ export function SmartSchedulerPage({
               <option value="umum">Jadwal Umum</option>
               <option value="automation">Automation</option>
               <option value="homestay">Homestay</option>
+              <option value="homestay-weekly">Pesan mingguan Homestay</option>
             </select>
           </label>
         </div>

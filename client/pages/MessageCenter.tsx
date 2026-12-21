@@ -25,21 +25,21 @@ export function MessageCenterPage({
   const [previewItem, setPreviewItem] = useState<QueueItem | null>(null);
   const [uncertainTarget, setUncertainTarget] = useState<QueueItem | null>(null);
   const uncertainDialog = useRef<HTMLDialogElement>(null);
+  const previewDialog = useRef<HTMLDialogElement>(null);
 
-  const scheduledRows = reminders.filter(r => r.active && (!groupFilter || r.group_id === groupFilter));
-
-  const filteredQueue = queue.filter(q => {
-    if (groupFilter && q.group_id !== groupFilter) return false;
+  const query = search.trim().toLowerCase();
+  function matchesFilters(item: {group_id: string; title: string; group_name: string; message: string}, time: number) {
+    if (groupFilter && item.group_id !== groupFilter) return false;
     if (dateFilter) {
-      const wibDay = new Date(q.due_at + 25_200_000).toISOString().slice(0, 10);
+      const wibDay = new Date(time + 25_200_000).toISOString().slice(0, 10);
       if (wibDay !== dateFilter) return false;
     }
-    if (search.trim()) {
-      const s = search.trim().toLowerCase();
-      if (!q.title.toLowerCase().includes(s) && !q.group_name.toLowerCase().includes(s) && !q.message.toLowerCase().includes(s)) {
-        return false;
-      }
-    }
+    return !query || [item.title, item.group_name, item.message].some(value => value.toLowerCase().includes(query));
+  }
+  const scheduledRows = reminders.filter(r => r.active && matchesFilters(r,r.next_at));
+
+  const filteredQueue = queue.filter(q => {
+    if (!matchesFilters(q,q.due_at)) return false;
     if (category === 'all') return true;
     if (category === 'failed') return q.status === 'missed' || q.status === 'uncertain';
     return q.status === category;
@@ -58,43 +58,32 @@ export function MessageCenterPage({
     <>
       <section className="panel" style={{ marginBottom: 16 }}>
         <div className="section-head">
-          <h2><Mail size={18} style={{ verticalAlign: 'text-bottom' }} /> Message Center</h2>
+          <h2><Mail size={18} style={{ verticalAlign: 'text-bottom' }} /> Antrean pesan</h2>
           <div className="section-actions">
             <a className="sm-btn" href="/api/export?format=csv" download style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px' }}>
-              <Download size={14} /> Export CSV
+              <Download size={14} /> Homestay CSV
             </a>
             <a className="sm-btn" href="/api/export?format=json" download style={{ border: '1px solid var(--border)', borderRadius: 8, padding: '6px 10px' }}>
-              <Download size={14} /> Export JSON
+              <Download size={14} /> Homestay JSON
             </a>
           </div>
         </div>
 
-        <div className="chip-row" style={{ marginBottom: 12 }} role="tablist" aria-label="Kategori pesan">
-          {(
-            [
-              ['all', 'Semua'],
-              ['scheduled', `Scheduled (${scheduledRows.length})`],
-              ['waiting', 'Waiting'],
-              ['sending', 'Sending'],
-              ['sent', 'Sent'],
-              ['failed', 'Failed'],
-              ['missed', 'Missed'],
-              ['cancelled', 'Cancelled'],
-              ['uncertain', 'Uncertain']
-            ] as const
-          ).map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              className={category === key ? 'primary sm-btn' : 'sm-btn'}
-              onClick={() => setCategory(key)}
-            >
-              {label}
-            </button>
-          ))}
-        </div>
-
         <div className="form-grid" style={{ marginBottom: 14 }}>
+          <label>
+            Status pesan
+            <select value={category} onChange={event => setCategory(event.target.value as typeof category)}>
+              <option value="all">Semua status</option>
+              <option value="scheduled">Terjadwal ({scheduledRows.length})</option>
+              <option value="waiting">Menunggu</option>
+              <option value="sending">Mengirim</option>
+              <option value="sent">Terkirim</option>
+              <option value="failed">Perlu diperiksa</option>
+              <option value="missed">Terlewat</option>
+              <option value="cancelled">Dibatalkan</option>
+              <option value="uncertain">Ragu-ragu</option>
+            </select>
+          </label>
           <label>
             Cari pesan / judul
             <input type="search" value={search} onChange={e => setSearch(e.target.value)} placeholder="Cari isi atau judul…" />
@@ -114,7 +103,7 @@ export function MessageCenterPage({
 
         {category === 'scheduled' ? (
           <div className="table-wrap">
-            <table>
+            <table role="table" className="message-table">
               <caption>Jadwal aktif yang menunggu giliran antrean ({scheduledRows.length})</caption>
               <thead>
                 <tr>
@@ -130,7 +119,7 @@ export function MessageCenterPage({
                     <td><strong>{r.title}</strong></td>
                     <td>{r.group_name}</td>
                     <td>{wibDateTime.format(r.next_at)} WIB</td>
-                    <td><span className="status info">Terjadwal</span></td>
+                    <td className="message-status-cell"><span className="status info">Terjadwal</span></td>
                   </tr>
                 )) : (
                   <tr><td colSpan={4} className="muted">Tidak ada pengingat terjadwal aktif.</td></tr>
@@ -140,7 +129,7 @@ export function MessageCenterPage({
           </div>
         ) : (
           <div className="table-wrap">
-            <table>
+            <table role="table" className="message-table">
               <caption>Riwayat antrean pengiriman pengingat ({filteredQueue.length} item)</caption>
               <thead>
                 <tr>
@@ -160,10 +149,13 @@ export function MessageCenterPage({
                       <td><strong>{q.title}</strong></td>
                       <td>{q.group_name}</td>
                       <td>{wibDateTime.format(q.due_at)} WIB</td>
-                      <td><span className={`status ${tone}`}>{queueStatusLabel[q.status] || q.status}</span></td>
+                      <td className="message-status-cell"><span className={`status ${tone}`}>{queueStatusLabel[q.status] || q.status}</span></td>
                       <td>
                         <div className="row-actions" style={{ justifyContent: 'flex-start' }}>
-                          <button type="button" className="sm-btn" onClick={() => setPreviewItem(q)}>Pratinjau</button>
+                          <button type="button" className="sm-btn" onClick={() => {
+                            setPreviewItem(q);
+                            previewDialog.current?.showModal();
+                          }}>Pratinjau</button>
                           {canRetry && (
                             <button
                               type="button"
@@ -194,17 +186,18 @@ export function MessageCenterPage({
         )}
       </section>
 
-      {previewItem && (
-        <section className="panel" style={{ marginBottom: 16 }}>
-          <div className="section-head">
-            <h2>Pratinjau & Detail Status: {previewItem.title}</h2>
-            <button type="button" className="sm-btn" onClick={() => setPreviewItem(null)}>Tutup</button>
-          </div>
-          <p className="sub">Grup: {previewItem.group_name} · Jadwal: {wibDateTime.format(previewItem.due_at)} WIB</p>
+      <dialog ref={previewDialog} aria-labelledby="message-preview-title" onClose={() => setPreviewItem(null)}>
+        <div className="section-head">
+          <h2 id="message-preview-title">Pratinjau pesan</h2>
+          <button type="button" onClick={() => previewDialog.current?.close()}>Tutup</button>
+        </div>
+        {previewItem && <>
+          <h3>{previewItem.title}</h3>
+          <p className="sub">{previewItem.group_name} · {wibDateTime.format(previewItem.due_at)} WIB</p>
           <p className="sub">{deliveryProofText(previewItem.status)}</p>
           <div className="preview">{previewItem.message}</div>
-        </section>
-      )}
+        </>}
+      </dialog>
 
       <section className="panel">
         <div className="section-head">

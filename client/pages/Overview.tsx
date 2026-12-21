@@ -109,8 +109,8 @@ export function OverviewPage({
           <span className="muted">Operasional harian dalam satu klik</span>
         </div>
         <div className="section-actions">
-          <button type="button" className="primary" onClick={onNewReminder} disabled={!activeGroups.length}>
-            <Plus size={16} /> Buat pengingat
+          <button type="button" className="primary" onClick={activeGroups.length ? onNewReminder : () => onNavigate('WhatsApp')}>
+            <Plus size={16} /> {activeGroups.length ? 'Buat pengingat' : 'Kelola grup'}
           </button>
           <button type="button" onClick={() => onNavigate('Template')}>
             <FileText size={16} /> Buat template

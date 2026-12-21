@@ -77,21 +77,21 @@ export function parseJsonSafe<T>(raw: string | undefined | null, fallback: T): T
 
 export const NAV_GROUPS: { group: string; items: { id: PageId; label: string }[] }[] = [
   {
-    group: 'Komando Utama',
+    group: 'Operasional',
     items: [
       { id: 'Ringkasan', label: 'Overview' },
+      { id: 'Homestay', label: 'Homestay' },
       { id: 'WhatsApp', label: 'WhatsApp Center' },
+      { id: 'Pesan', label: 'Message Center' },
       { id: 'Notifikasi', label: 'Notifikasi' }
     ]
   },
   {
-    group: 'Otomasi & Jadwal',
+    group: 'Jadwal & Otomasi',
     items: [
-      { id: 'Automation', label: 'Automation Studio' },
       { id: 'Kalender', label: 'Smart Scheduler' },
-      { id: 'Pesan', label: 'Message Center' },
-      { id: 'Template', label: 'Template Studio' },
-      { id: 'Homestay', label: 'Homestay' }
+      { id: 'Automation', label: 'Automation Studio' },
+      { id: 'Template', label: 'Template Studio' }
     ]
   },
   {
