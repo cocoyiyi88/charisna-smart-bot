@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.1
+
+- Checklist Homestay bisa disusun per grup dari Senin hingga Minggu. Perintah `!tugas` mengikuti hari WIB dan editor menampilkan pratinjau pesan.
+- Jam pengingat bawaan dapat diubah. Jadwal pesan mingguan mendukung isi multiline dan tag peserta terdaftar.
+- Homestay memisahkan Checklist, Pengingat, Riwayat, dan Pengaturan. Navigasi seluler, scroll, dan pratinjau antrean diperbaiki.
+- Rilis Stable diterbitkan sesuai keputusan Owner tanpa soak ulang. Soak beta.2 sebelumnya gagal karena dua sampel mock tidak tersedia. Build 1.1.1 hanya mengubah metadata versi dari beta.3.
+
 ## 1.0.0 – fondasi lokal
 - Setup akun owner, dashboard Indonesia dan tema terang/gelap.
 - Provider WhatsApp modular, sinkronisasi dan aktivasi grup.
